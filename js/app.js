@@ -1,0 +1,925 @@
+/* =========================================================
+ *  スマッシュシスターズ — app.js
+ *  画面遷移・ゲームループ・CPU対戦・オンライン対戦の制御
+ * ========================================================= */
+(function (root) {
+  'use strict';
+  const SS = root.SS;
+  const doc = root.document;
+  const TICK = 1 / 60;
+  const EMPTY_INPUT = { left: false, right: false, jump: false, jumpP: false, j: false, jP: false, k: false, kP: false, l: false, lP: false };
+  const CHAR_IDS = ['akane', 'mint', 'sora', 'garnet'];
+
+  const state = {
+    screen: 'home',
+    mode: 'cpu',
+    cpuLevel: 5,
+    selectedChar: 'akane',
+    playerName: '',
+    muted: false,
+    lastCpuChar: null,
+    game: null,
+    ai: null,
+    renderer: null,
+    input: null,
+    net: null,
+    pov: 0,
+    paused: false,
+    dealt: [0, 0],
+    online: { connected: false, role: null, room: null, you: { name: '', charId: 'akane', ready: false }, peer: null, queued: false, busy: false },
+    guestInput: null,
+    result: null,
+    resultTimer: null,
+    resultShown: false,
+    rematchCount: 0
+  };
+
+  let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
+
+  function $(id) { return doc.getElementById(id); }
+  function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
+
+  function loadSettings() {
+    try {
+      state.cpuLevel = Math.min(9, Math.max(1, parseInt(localStorage.getItem('ss_level'), 10) || 5));
+      const c = localStorage.getItem('ss_char');
+      if (CHAR_IDS.indexOf(c) >= 0) state.selectedChar = c;
+      state.playerName = (localStorage.getItem('ss_name') || '').slice(0, 12);
+      if (!state.playerName) state.playerName = 'プレイヤー' + (100 + Math.floor(Math.random() * 900));
+      localStorage.setItem('ss_name', state.playerName);
+    } catch (e) {
+      state.playerName = state.playerName || 'プレイヤー';
+    }
+  }
+  function saveSetting(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+
+  function syncName() {
+    const inp = $('input-name');
+    let name = (inp ? inp.value : state.playerName) || '';
+    name = name.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 12);
+    if (!name) name = 'プレイヤー';
+    state.playerName = name;
+    saveSetting('ss_name', name);
+    return name;
+  }
+
+  function updateLevelUI() {
+    SS.UI.updateLevel(state);
+  }
+  function setLevel(lv) {
+    state.cpuLevel = Math.min(9, Math.max(1, lv | 0));
+    saveSetting('ss_level', state.cpuLevel);
+    updateLevelUI();
+  }
+  function selectChar(id) {
+    if (CHAR_IDS.indexOf(id) < 0) return;
+    state.selectedChar = id;
+    saveSetting('ss_char', id);
+  }
+
+  /* =========================================================
+   *  画面遷移
+   * ========================================================= */
+  const SCREEN_IDS = { home: 'screen-home', select: 'screen-select', online: 'screen-online', battle: 'screen-battle', result: 'screen-result' };
+
+  function go(name) {
+    if (!SCREEN_IDS[name]) return;
+    state.screen = name;
+    Object.keys(SCREEN_IDS).forEach(function (k) {
+      const el = $(SCREEN_IDS[k]);
+      if (!el) return;
+      let show = (k === name);
+      if (name === 'result' && k === 'battle') show = true; // 結果画面の背景にバトルを残す
+      el.classList.toggle('active', show);
+    });
+    const inBattle = (name === 'battle' || name === 'result');
+    doc.body.classList.toggle('in-battle', inBattle);
+    if (state.input) state.input.enabled = (name === 'battle' && !state.paused);
+    if (name !== 'battle' && state.input) state.input.clear();
+    if (name === 'home') {
+      if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews($('screen-home'));
+      SS.Audio.startBgm('menu');
+    } else if (name === 'select') {
+      SS.UI.renderSelect(state);
+      SS.Audio.startBgm('menu');
+    } else if (name === 'online') {
+      SS.UI.renderOnline(state);
+      SS.Audio.startBgm('menu');
+    } else if (name === 'result') {
+      SS.Audio.startBgm('menu');
+    }
+    acc = 0;
+  }
+
+  /* =========================================================
+   *  サウンド
+   * ========================================================= */
+  function updateSoundUI() {
+    const a = $('btn-sound'), b = $('btn-battle-sound');
+    if (a) { a.classList.toggle('muted', state.muted); a.textContent = state.muted ? '✕' : '♪'; a.title = state.muted ? 'サウンド OFF（クリックでON）' : 'サウンド ON（クリックでOFF）'; }
+    if (b) { b.classList.toggle('muted', state.muted); b.textContent = state.muted ? '♪ OFF' : '♪ ON'; }
+  }
+  function toggleSound() {
+    SS.Audio.unlock();
+    state.muted = !state.muted;
+    SS.Audio.setMuted(state.muted);
+    updateSoundUI();
+    if (!state.muted) SS.Audio.startBgm(state.screen === 'battle' ? 'battle' : 'menu');
+    SS.Audio.sfx('click');
+  }
+  function firstGesture() {
+    SS.Audio.unlock();
+  }
+
+  /* =========================================================
+   *  ネットワーク
+   * ========================================================= */
+  function updateNetPill(mode) {
+    const pill = $('net-pill');
+    if (!pill) return;
+    pill.classList.remove('offline', 'connecting', 'online');
+    if (mode === 'online') { pill.classList.add('online'); pill.textContent = 'オンライン接続OK'; }
+    else if (mode === 'connecting') { pill.classList.add('connecting'); pill.textContent = '接続中…'; }
+    else { pill.classList.add('offline'); pill.textContent = 'オフライン'; }
+  }
+
+  function ensureConnected() {
+    if (state.net.isOpen()) { state.online.connected = true; updateNetPill('online'); return Promise.resolve(); }
+    updateNetPill('connecting');
+    return state.net.connect().then(function () {
+      state.online.connected = true; updateNetPill('online');
+    }).catch(function () {
+      updateNetPill('offline');
+      SS.UI.toast('サーバーに接続できませんでした。python server.py を起動してからお試しください。', 'error', 4600);
+      SS.Audio.sfx('error');
+      throw new Error('connect_failed');
+    });
+  }
+
+  function setOnlineBusy(b) {
+    state.online.busy = b;
+    ['btn-create-room', 'btn-quick', 'btn-join-room'].forEach(function (id) {
+      const el = $(id); if (el) el.disabled = b;
+    });
+    const r = $('btn-lobby-start'); if (r) r.disabled = b || !state.online.peer;
+  }
+
+  function showQueued(show) {
+    state.online.queued = !!show;
+    const el = $('quick-status');
+    if (el) el.classList.toggle('hidden', !show);
+    if (show) {
+      const t = $('quick-status-text'); if (t) t.textContent = '相手を探しています…';
+      setOnlineBusy(true);
+    } else {
+      setOnlineBusy(false);
+    }
+  }
+
+  function resetOnline() {
+    const o = state.online;
+    o.role = null; o.room = null; o.peer = null; o.queued = false; o.busy = false;
+    o.you = { name: state.playerName, charId: state.selectedChar, ready: false };
+    showQueued(false);
+  }
+
+  function onNetState(s) {
+    state.online.connected = (s === 'open');
+    if (s === 'open') updateNetPill('online');
+    else if (s === 'connecting') updateNetPill('connecting');
+    else updateNetPill('offline');
+  }
+
+  function onNetClose() {
+    updateNetPill('offline');
+    SS.UI.toast('サーバーとの接続が切れました。', 'error');
+    if (state.mode === 'online' && state.screen === 'battle' && state.game) {
+      forfeitWin('通信が切断されました（不戦勝）');
+    } else if (state.screen === 'online' || state.screen === 'result' || state.online.queued) {
+      resetOnline();
+      if (state.screen !== 'result') go('home');
+    }
+  }
+
+  function onRtt(rtt) {
+    // 表示は updateBattleNet でまとめて更新
+  }
+
+  function forfeitWin(note) {
+    const o = state.online;
+    o.peer = null; o.room = null; o.role = null;
+    if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; }
+    if (state.game) {
+      state.game.phase = 'over';
+      state.game.winner = state.pov;
+      state.game.matchTime = state.game.matchTime || 0;
+    }
+    showResult(state.pov, { note: note, noPeer: true });
+  }
+
+  function onPeerLeft() {
+    const o = state.online;
+    if (state.screen === 'battle') {
+      SS.UI.toast('相手が退出しました。', 'info');
+      forfeitWin('相手が退出しました（不戦勝）');
+      return;
+    }
+    if (state.screen === 'result' && state.result) {
+      o.peer = null; o.room = null; o.role = null;
+      state.result.online = true; state.result.noPeer = true;
+      state.result.rematchWaiting = false; state.result.rematchWanted = false;
+      state.result.note = '相手が退出しました。';
+      SS.UI.renderResult(state);
+      SS.UI.toast('相手が退出しました。', 'info');
+      return;
+    }
+    resetOnline();
+    if (state.screen !== 'home') go('home');
+    SS.UI.toast('相手が退出しました。', 'info');
+  }
+
+  function onMessage(msg) {
+    const o = state.online;
+    switch (msg.type) {
+      case 'welcome':
+        o.connected = true; updateNetPill('online');
+        break;
+      case 'joined': {
+        showQueued(false);
+        o.role = msg.role; o.room = msg.room; o.peer = msg.peer || null;
+        o.you = msg.you || { name: state.playerName, charId: state.selectedChar, ready: false };
+        if (o.you && o.you.charId) selectChar(o.you.charId);
+        SS.Audio.sfx(msg.quick ? 'matchFound' : 'select');
+        go('online');
+        SS.UI.renderOnline(state);
+        if (msg.role === 'host') SS.UI.toast('ルーム ' + msg.room + ' を作成しました。コードを相手に伝えてください。', 'ok');
+        else SS.UI.toast('ルーム ' + msg.room + ' に参加しました。', 'ok');
+        break;
+      }
+      case 'queued':
+        showQueued(true);
+        break;
+      case 'quickCanceled':
+        showQueued(false);
+        break;
+      case 'peer':
+        o.peer = msg.peer || null;
+        if (msg.room) o.room = msg.room;
+        SS.Audio.sfx('peerJoin');
+        if (state.screen === 'online') SS.UI.renderOnline(state);
+        SS.UI.toast('対戦相手が参加しました！', 'ok');
+        break;
+      case 'lobby':
+        o.peer = msg.peer || null;
+        if (state.screen === 'online') SS.UI.renderOnline(state);
+        break;
+      case 'lobbyAck':
+        if (msg.you) { o.you = msg.you; if (state.screen === 'online') SS.UI.renderOnline(state); }
+        break;
+      case 'error':
+        SS.Audio.sfx('error');
+        SS.UI.toast(msg.message || 'エラーが発生しました。', 'error');
+        setOnlineBusy(false);
+        showQueued(false);
+        break;
+      case 'start':
+        if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; }
+        beginOnlineMatch(msg.players, msg.seed || 0, 1);
+        break;
+      case 'in':
+        if (msg.d) {
+          const d = msg.d;
+          state.guestInput = {
+            left: !!d.l, right: !!d.r, jump: !!d.j, jumpP: !!d.jp,
+            j: !!d.a, jP: !!d.ap, k: !!d.b, kP: !!d.bp, l: !!d.c, lP: !!d.cp
+          };
+        }
+        break;
+      case 'snap':
+        if (state.mode === 'online' && state.game && msg.s) {
+          state.game.applySnapshot(msg.s);
+        }
+        break;
+      case 'rematchReq':
+        if (state.result && state.result.online) {
+          if (state.online.role === 'host') {
+            // ゲストの再戦希望でホストが即座に開始（どちらが押しても再戦できる）
+            SS.Audio.sfx('go');
+            hostStartMatch();
+            break;
+          }
+          state.result.rematchWanted = true;
+          SS.Audio.sfx('peerJoin');
+          SS.UI.renderResult(state);
+          SS.UI.toast('相手が再戦を希望しています！', 'info');
+        }
+        break;
+      case 'peerLeft':
+        onPeerLeft();
+        break;
+      case 'left':
+        break;
+    }
+  }
+
+  /* =========================================================
+   *  試合開始
+   * ========================================================= */
+  function randomSeed() { return (Math.random() * 0x7fffffff) | 0; }
+
+  function resetMatchState() {
+    if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; }
+    state.result = null; state.resultShown = false;
+    state.paused = false;
+    state.dealt = [0, 0];
+    state.guestInput = null;
+    const po = $('pause-overlay'); if (po) po.classList.add('hidden');
+    if (state.input) { state.input.clear(); }
+    acc = 0;
+  }
+
+  function startCpuMatch(cpuCharId) {
+    resetMatchState();
+    state.mode = 'cpu'; state.pov = 0;
+    const myChar = state.selectedChar;
+    let cpuChar = cpuCharId;
+    if (!cpuChar || CHAR_IDS.indexOf(cpuChar) < 0) {
+      const others = CHAR_IDS.filter(function (c) { return c !== myChar; });
+      cpuChar = others[Math.floor(Math.random() * others.length)];
+    }
+    state.lastCpuChar = cpuChar;
+    const players = [
+      { charId: myChar, name: state.playerName || 'あなた', isCPU: false },
+      { charId: cpuChar, name: 'CPU', isCPU: true, level: state.cpuLevel }
+    ];
+    state.ai = new SS.AI(state.cpuLevel, cpuChar);
+    state.game = new SS.Game({ mode: 'local', players: players, countdown: 3.2, onEvent: handleGameEvent });
+    state.game.onEvent = handleGameEvent;
+    state.renderer.resize();
+    go('battle');
+    SS.Audio.startBgm('battle');
+    updateBattleNet(performance.now());
+    const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.remove('hidden');
+  }
+
+  function beginOnlineMatch(players, seed, pov) {
+    resetMatchState();
+    state.mode = 'online'; state.pov = pov;
+    const fixed = players.map(function (p, i) {
+      return {
+        charId: (p && CHAR_IDS.indexOf(p.charId) >= 0) ? p.charId : 'akane',
+        name: (p && p.name) ? String(p.name).slice(0, 12) : (i === 0 ? 'ホスト' : 'ゲスト'),
+        isCPU: false
+      };
+    });
+    state.guestInput = Object.assign({}, EMPTY_INPUT);
+    state.game = new SS.Game({ mode: pov === 0 ? 'online-host' : 'online-guest', players: fixed, countdown: 3.2, onEvent: handleGameEvent });
+    state.game.onEvent = handleGameEvent;
+    state.renderer.resize();
+    go('battle');
+    SS.Audio.startBgm('battle');
+    updateBattleNet(performance.now());
+    const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.add('hidden');
+  }
+
+  function hostStartMatch() {
+    const o = state.online;
+    if (!o.peer) { SS.UI.toast('対戦相手の参加を待っています。', 'info'); SS.Audio.sfx('error'); return; }
+    if (!state.net.isOpen()) { SS.UI.toast('サーバーに接続されていません。', 'error'); return; }
+    const players = [
+      { charId: o.you.charId, name: o.you.name || state.playerName, isCPU: false },
+      { charId: o.peer.charId, name: o.peer.name || 'ゲスト', isCPU: false }
+    ];
+    const payload = { type: 'start', seed: randomSeed(), players: players, rematch: state.rematchCount++ };
+    if (!state.net.send(payload)) { SS.UI.toast('送信に失敗しました。接続を確認してください。', 'error'); return; }
+    SS.Audio.sfx('go');
+    beginOnlineMatch(players, payload.seed, 0);
+  }
+
+  /* =========================================================
+   *  試合イベント → サウンド・ダメージ集計・試合終了
+   * ========================================================= */
+  function handleGameEvent(ev) {
+    const A = SS.Audio;
+    switch (ev.type) {
+      case 'countdown': A.sfx('countdown'); break;
+      case 'go': A.sfx('go'); break;
+      case 'jump': A.sfx('jump'); break;
+      case 'djump': A.sfx('djump'); break;
+      case 'swing': A.sfx('swing', { heavy: ev.heavy }); break;
+      case 'lunge': A.sfx('lunge'); break;
+      case 'cast': A.sfx('cast'); break;
+      case 'recovery': A.sfx('recovery'); break;
+      case 'slam': A.sfx('slam'); break;
+      case 'armor': A.sfx('armor'); break;
+      case 'teleport': A.sfx('teleport'); break;
+      case 'land': if (!ev.quiet) A.sfx('land'); break;
+      case 'hit':
+        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored });
+        if (ev.by != null && ev.by >= 0) state.dealt[ev.by] = (state.dealt[ev.by] || 0) + (ev.dmg || 0);
+        break;
+      case 'ko': A.sfx('ko'); break;
+      case 'respawn': break;
+      case 'gameover':
+        if (state.screen === 'battle' && state.game && state.game.phase === 'over' && !state.resultTimer && !state.resultShown) {
+          state.resultTimer = setTimeout(function () {
+            state.resultTimer = null;
+            if (state.game && state.game.phase === 'over' && !state.resultShown) showResult(ev.winner);
+          }, 1750);
+        }
+        break;
+    }
+  }
+
+  function showResult(winner, extra) {
+    extra = extra || {};
+    if (state.resultShown) return;
+    const g = state.game;
+    if (!g) return;
+    const youWon = (winner != null && winner === state.pov);
+    state.result = {
+      youWon: youWon, winner: (winner == null ? null : winner), online: state.mode === 'online',
+      dealt: state.dealt.slice(), note: extra.note || '', rematchWaiting: false, rematchWanted: false, noPeer: !!extra.noPeer
+    };
+    state.resultShown = true;
+    state.paused = false;
+    const po = $('pause-overlay'); if (po) po.classList.add('hidden');
+    if (state.input) { state.input.enabled = false; state.input.clear(); }
+    SS.Audio.sfx(winner == null ? 'select' : (youWon ? 'win' : 'lose'));
+    go('result');
+    SS.UI.renderResult(state);
+    const touch = $('touch-controls'); if (touch) touch.classList.remove('show');
+  }
+
+  /* =========================================================
+   *  ティック処理
+   * ========================================================= */
+  function tickCpu() {
+    const g = state.game;
+    const a = state.input.getState();
+    const b = state.ai.think(g.fighters[1], g.fighters[0], g);
+    const ev = g.step([a, b]);
+    g.handleEvents(ev);
+  }
+
+  function tickHost() {
+    const g = state.game;
+    const a = state.input.getState();
+    const b = state.guestInput || EMPTY_INPUT;
+    const ev = g.step([a, b]);
+    g.handleEvents(ev);
+    const snap = g.snapshot();
+    state.net.send({ type: 'snap', s: snap });
+  }
+
+  function tickGuest() {
+    const a = state.input.getState();
+    state.net.send({
+      type: 'in',
+      d: {
+        l: a.left ? 1 : 0, r: a.right ? 1 : 0, j: a.jump ? 1 : 0, jp: a.jumpP ? 1 : 0,
+        a: a.j ? 1 : 0, ap: a.jP ? 1 : 0, b: a.k ? 1 : 0, bp: a.kP ? 1 : 0,
+        c: a.l ? 1 : 0, cp: a.lP ? 1 : 0
+      }
+    });
+  }
+
+  function updateBattleNet(now) {
+    const el = $('battle-net');
+    if (!el) return;
+    if (state.mode !== 'online' || state.screen !== 'battle') { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    if (now - lastNetText < 250) return;
+    lastNetText = now;
+    const o = state.online;
+    const roleTxt = o.role === 'host' ? 'ホスト' : 'ゲスト';
+    const ping = state.net.isOpen() ? ('Ping ' + Math.round(state.net.rtt) + 'ms') : '接続が切れました';
+    el.innerHTML = '<span class="net-dot' + (state.net.isOpen() ? '' : ' off') + '"></span>' + roleTxt + ' ・ ' + ping;
+  }
+
+  /* =========================================================
+   *  ポーズ
+   * ========================================================= */
+  function togglePause(force) {
+    if (state.screen !== 'battle' || !state.game) return;
+    if (state.game.phase === 'over') return;
+    const show = (force != null) ? !!force : !state.paused;
+    if (show === state.paused) return;
+    state.paused = show;
+    state.input.enabled = !show;
+    if (show) state.input.clear();
+    const po = $('pause-overlay');
+    if (po) po.classList.toggle('hidden', !show);
+    const note = $('pause-note');
+    if (note) {
+      if (state.mode === 'cpu') note.textContent = 'CPU対戦を一時停止しています。';
+      else if (state.online.role === 'host') note.textContent = 'あなたがホストです。ポーズすると試合全体（相手の画面も）止まります。';
+      else note.textContent = 'ポーズ中はあなたの入力が止まります。ホストがポーズすると試合全体が止まります。';
+    }
+    SS.Audio.sfx('click');
+    acc = 0;
+  }
+
+  /* =========================================================
+   *  ホーム／選択／ロビーの操作
+   * ========================================================= */
+  function bindEvents() {
+    root.addEventListener('pointerdown', firstGesture, { passive: true });
+    root.addEventListener('keydown', function () { firstGesture(); }, { passive: true });
+
+    on('btn-logo', 'click', function () { if (state.screen !== 'battle') { SS.Audio.sfx('click'); go('home'); } });
+    on('btn-sound', 'click', toggleSound);
+    on('btn-battle-sound', 'click', toggleSound);
+
+    // レベル選択
+    const grid = $('home-level-grid');
+    if (grid) grid.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('.level-btn') : null;
+      if (!b) return;
+      setLevel(parseInt(b.getAttribute('data-level'), 10));
+      SS.Audio.unlock(); SS.Audio.sfx('click');
+    });
+
+    // 名前
+    const nameInput = $('input-name');
+    if (nameInput) {
+      nameInput.value = state.playerName;
+      nameInput.addEventListener('change', syncName);
+      nameInput.addEventListener('blur', syncName);
+      nameInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { syncName(); nameInput.blur(); } });
+    }
+    const roomInput = $('input-room');
+    if (roomInput) {
+      roomInput.addEventListener('input', function () {
+        roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      });
+      roomInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); doJoinRoom(); }
+      });
+    }
+
+    // ホーム → 選択
+    on('btn-go-select', 'click', function () { SS.Audio.sfx('select'); go('select'); });
+    const roster = $('roster-grid');
+    if (roster) roster.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-pick-char]') : null;
+      if (!b) return;
+      selectChar(b.getAttribute('data-pick-char'));
+      SS.Audio.sfx('select');
+      go('select');
+    });
+
+    // 選択画面
+    on('btn-select-back', 'click', function () { SS.Audio.sfx('back'); go('home'); });
+    const sc = $('select-cards');
+    if (sc) sc.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-select-char]') : null;
+      if (!b) return;
+      const id = b.getAttribute('data-select-char');
+      if (id === state.selectedChar) return;
+      selectChar(id);
+      SS.Audio.sfx('click');
+      SS.UI.updateSelectDetail(state);
+    });
+    on('btn-start-cpu', 'click', function () { SS.Audio.sfx('go'); startCpuMatch(); });
+
+    // オンライン
+    on('btn-create-room', 'click', function () {
+      SS.Audio.sfx('click');
+      const name = syncName();
+      setOnlineBusy(true);
+      ensureConnected().then(function () {
+        if (!state.net.send({ type: 'create', name: name, charId: state.selectedChar })) setOnlineBusy(false);
+      }).catch(function () { setOnlineBusy(false); });
+    });
+    on('btn-quick', 'click', function () {
+      SS.Audio.sfx('click');
+      const name = syncName();
+      setOnlineBusy(true);
+      ensureConnected().then(function () {
+        if (state.net.send({ type: 'quick', name: name, charId: state.selectedChar })) {
+          state.online.queued = true;
+          const q = $('quick-status'); if (q) q.classList.remove('hidden');
+        } else setOnlineBusy(false);
+      }).catch(function () { setOnlineBusy(false); });
+    });
+    on('btn-join-room', 'click', doJoinRoom);
+    on('btn-cancel-quick', 'click', function () {
+      SS.Audio.sfx('back');
+      if (state.net.isOpen()) state.net.send({ type: 'cancelQuick' });
+      showQueued(false);
+    });
+
+    // ロビー
+    on('btn-online-leave', 'click', function () { leaveLobby(); });
+    on('btn-copy-room', 'click', function () {
+      const code = state.online.room || '';
+      if (!code) return;
+      const text = code;
+      let done = function () { SS.UI.toast('ルームコード「' + code + '」をコピーしました。', 'ok'); };
+      if (root.navigator && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { SS.UI.toast('ルームコード: ' + code, 'info'); });
+      } else { SS.UI.toast('ルームコード: ' + code, 'info'); }
+      SS.Audio.sfx('click');
+    });
+    const lcg = $('lobby-char-grid');
+    if (lcg) lcg.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-lobby-char]') : null;
+      if (!b) return;
+      const id = b.getAttribute('data-lobby-char');
+      const o = state.online;
+      if (!o.room || !o.you || o.you.charId === id) return;
+      selectChar(id);
+      o.you.charId = id; o.you.ready = false;
+      state.net.send({ type: 'lobby', charId: id, ready: false });
+      SS.Audio.sfx('click');
+      SS.UI.renderOnline(state);
+    });
+    on('btn-lobby-ready', 'click', function () {
+      const o = state.online;
+      if (!o.room) return;
+      o.you.ready = !o.you.ready;
+      state.net.send({ type: 'lobby', ready: o.you.ready, charId: o.you.charId });
+      SS.Audio.sfx(o.you.ready ? 'select' : 'back');
+      SS.UI.renderOnline(state);
+    });
+    on('btn-lobby-start', 'click', function () { hostStartMatch(); });
+
+    // バトル中ボタン
+    on('btn-pause', 'click', function () { togglePause(); });
+    on('btn-resume', 'click', function () { togglePause(false); });
+    on('btn-pause-restart', 'click', function () {
+      if (state.mode === 'cpu') { SS.Audio.sfx('go'); startCpuMatch(state.lastCpuChar); }
+    });
+    on('btn-pause-quit', 'click', function () {
+      const po = $('pause-overlay'); if (po) po.classList.add('hidden');
+      state.paused = false;
+      if (state.mode === 'online') leaveLobby(true);
+      else { SS.Audio.sfx('back'); go('home'); }
+    });
+
+    // リザルト
+    on('btn-rematch', 'click', onRematch);
+    on('btn-change-char', 'click', onChangeChar);
+    on('btn-result-home', 'click', function () {
+      SS.Audio.sfx('click');
+      if (state.mode === 'online') leaveLobby(true);
+      else { go('home'); }
+    });
+
+    // タッチ操作
+    const tc = $('touch-controls');
+    if (tc) {
+      const stop = function (e) { e.preventDefault(); };
+      tc.addEventListener('contextmenu', stop);
+      const buttons = tc.querySelectorAll('[data-key]');
+      for (let i = 0; i < buttons.length; i++) {
+        (function (btn) {
+          const key = btn.getAttribute('data-key');
+          const down = function (e) {
+            e.preventDefault();
+            firstGesture();
+            if (state.screen !== 'battle' || state.paused) return;
+            btn.classList.add('down');
+            state.input.setVirtual(key, true);
+            try { if (btn.setPointerCapture && e.pointerId != null) btn.setPointerCapture(e.pointerId); } catch (err) {}
+          };
+          const up = function (e) {
+            if (e) e.preventDefault();
+            btn.classList.remove('down');
+            state.input.setVirtual(key, false);
+          };
+          btn.addEventListener('pointerdown', down);
+          btn.addEventListener('pointerup', up);
+          btn.addEventListener('pointercancel', up);
+          btn.addEventListener('lostpointercapture', up);
+        })(buttons[i]);
+      }
+    }
+
+    root.addEventListener('blur', function () {
+      if (state.screen === 'battle' && state.mode === 'cpu' && !state.paused && state.game && state.game.phase !== 'over') {
+        togglePause(true);
+      }
+    });
+    doc.addEventListener('visibilitychange', function () {
+      if (doc.hidden && state.screen === 'battle' && state.mode === 'cpu' && !state.paused && state.game && state.game.phase !== 'over') {
+        togglePause(true);
+      }
+    });
+    root.addEventListener('resize', function () {
+      if (state.renderer) state.renderer.resize();
+      resizeBackdrop();
+    });
+  }
+
+  function doJoinRoom() {
+    const inp = $('input-room');
+    const code = (inp ? inp.value : '').trim().toUpperCase();
+    if (code.length !== 4) {
+      SS.UI.toast('ルームコードは4文字で入力してください。', 'error');
+      SS.Audio.sfx('error');
+      if (inp) inp.focus();
+      return;
+    }
+    SS.Audio.sfx('click');
+    const name = syncName();
+    setOnlineBusy(true);
+    ensureConnected().then(function () {
+      if (!state.net.send({ type: 'join', room: code, name: name, charId: state.selectedChar })) setOnlineBusy(false);
+    }).catch(function () { setOnlineBusy(false); });
+  }
+
+  function leaveLobby(fromBattle) {
+    if (state.net.isOpen() && state.online.room) state.net.send({ type: 'leave' });
+    resetOnline();
+    if (fromBattle) { if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; } state.result = null; state.resultShown = false; }
+    SS.Audio.sfx('back');
+    go('home');
+    if (state.online.room === null && !fromBattle) SS.UI.toast('ロビーを退出しました。', 'info');
+  }
+
+  function onRematch() {
+    const r = state.result;
+    if (!r) return;
+    if (r.online) {
+      const o = state.online;
+      if (r.noPeer || !o.room) { SS.UI.toast('相手が退出したため再戦できません。', 'error'); SS.Audio.sfx('error'); return; }
+      if (o.role === 'host') {
+        hostStartMatch();
+      } else {
+        if (!state.net.send({ type: 'rematchReq' })) { SS.UI.toast('送信できませんでした。', 'error'); return; }
+        r.rematchWaiting = true;
+        SS.Audio.sfx('click');
+        SS.UI.renderResult(state);
+      }
+    } else {
+      SS.Audio.sfx('go');
+      startCpuMatch(state.lastCpuChar);
+    }
+  }
+
+  function onChangeChar() {
+    const r = state.result;
+    SS.Audio.sfx('click');
+    if (state.mode === 'online') {
+      const o = state.online;
+      if (!r || r.noPeer || !o.room || !o.peer) {
+        SS.UI.toast('相手が退出したためロビーにもどれません。', 'info');
+        leaveLobby(true);
+        return;
+      }
+      o.you.ready = false;
+      state.net.send({ type: 'lobby', ready: false, charId: o.you.charId });
+      state.result = null; state.resultShown = false;
+      go('online');
+      SS.UI.renderOnline(state);
+    } else {
+      state.result = null; state.resultShown = false;
+      go('select');
+    }
+  }
+
+  /* =========================================================
+   *  背景・ヒーロー描画
+   * ========================================================= */
+  let bgInfo = { w: 0, h: 0, dpr: 1 };
+  function resizeBackdrop() {
+    const c = $('backdrop');
+    if (!c) return;
+    const dpr = Math.min(1.5, root.devicePixelRatio || 1);
+    const w = root.innerWidth || 1280, h = root.innerHeight || 720;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    bgInfo = { w: w, h: h, dpr: dpr };
+  }
+  function drawBackdrop(t) {
+    const c = $('backdrop');
+    if (!c) return;
+    const ctx = c._ctx || (c._ctx = c.getContext('2d'));
+    const w = bgInfo.w, h = bgInfo.h, dpr = bgInfo.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const sc = Math.max(w / 1280, h / 720);
+    ctx.save();
+    ctx.translate((w - 1280 * sc) / 2, (h - 720 * sc) / 2);
+    ctx.scale(sc, sc);
+    SS.Sprites.drawBackground(ctx, t);
+    ctx.restore();
+  }
+
+  /* =========================================================
+   *  メインループ
+   * ========================================================= */
+  function simulate(now, catchUp) {
+    let dt = lastNow ? (now - lastNow) / 1000 : 0.016;
+    lastNow = now;
+    const maxDt = catchUp ? 0.75 : 0.1;
+    if (dt > maxDt) dt = maxDt;
+    if (dt < 0) dt = 0;
+
+    if (state.screen === 'battle' && state.game && !state.paused) {
+      const maxSteps = catchUp ? 48 : 5;
+      acc += dt; let steps = 0;
+      if (state.mode === 'cpu') {
+        while (acc >= TICK && steps < maxSteps) { tickCpu(); acc -= TICK; steps++; }
+      } else if (state.online.role === 'host') {
+        while (acc >= TICK && steps < maxSteps) { tickHost(); acc -= TICK; steps++; }
+      } else {
+        while (acc >= TICK && steps < maxSteps) { tickGuest(); acc -= TICK; steps++; }
+      }
+      if (acc > TICK * (maxSteps + 2)) acc = 0;
+    }
+  }
+
+  function drawFrame(now) {
+    const t = now / 1000;
+    if ((state.screen === 'battle' && state.game) || (state.screen === 'result' && state.game)) {
+      state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
+      updateBattleNet(now);
+    } else {
+      drawBackdrop(t);
+    }
+
+    if (state.screen === 'home') {
+      SS.UI.drawHero($('hero-art'), t);
+    } else if (state.screen === 'select') {
+      SS.UI.drawSelectPreview($('select-preview'), state.selectedChar, t);
+    } else if (state.screen === 'result' && state.result) {
+      const rp = $('result-preview');
+      if (rp) SS.UI.drawResultPreview(rp, rp._charId || state.selectedChar, t);
+    }
+  }
+
+  function frame(now) {
+    root.requestAnimationFrame(frame);
+    lastRaf = now;
+    simulate(now, false);
+    drawFrame(now);
+  }
+
+  // 背景タブ等で requestAnimationFrame が止まっても、
+  // オンライン対戦（特にホスト）が進行できるようにする補助タイマー
+  function watchdog() {
+    const now = performance.now();
+    if (now - lastRaf < 120) return;
+    if (state.screen !== 'battle' || !state.game || state.paused) return;
+    simulate(now, true);
+    drawFrame(now);
+  }
+
+  /* =========================================================
+   *  グローバルキー（ポーズ・サウンド）
+   * ========================================================= */
+  function onGlobalKey(e) {
+    const t = e.target;
+    const tag = t && t.tagName ? t.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    if (e.code === 'KeyM' && !e.repeat) { toggleSound(); return; }
+    if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
+      if (state.screen === 'battle') { e.preventDefault(); togglePause(); }
+    }
+  }
+
+  /* =========================================================
+   *  初期化
+   * ========================================================= */
+  function boot() {
+    loadSettings();
+    SS.Audio.loadMuted();
+    state.muted = !!SS.Audio.muted;
+
+    SS.UI.initStatic();
+    updateLevelUI();
+    updateSoundUI();
+    resizeBackdrop();
+
+    state.input = new SS.InputManager();
+    state.input.enabled = false;
+    state.input.onKey = onGlobalKey;
+    state.renderer = new SS.Renderer($('game-canvas'));
+    state.net = new SS.Net({ onState: onNetState, onMessage: onMessage, onClose: onNetClose, onRtt: onRtt });
+    state.online.you = { name: state.playerName, charId: state.selectedChar, ready: false };
+
+    if (root.matchMedia && root.matchMedia('(pointer: coarse)').matches) doc.body.classList.add('touch-device');
+    if ('ontouchstart' in root && root.navigator && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) doc.body.classList.add('touch-device');
+
+    // URL の ?room=CODE を参加コード欄へ
+    try {
+      const m = /[?&]room=([A-Za-z0-9]{4})/.exec(root.location.search || '');
+      if (m) { const inp = $('input-room'); if (inp) inp.value = m[1].toUpperCase(); }
+    } catch (e) {}
+
+    bindEvents();
+    if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews($('screen-home'));
+    go('home');
+    updateNetPill('offline');
+    root.requestAnimationFrame(frame);
+    setInterval(watchdog, 25);
+  }
+
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  // テスト・デバッグ用
+  SS.AppState = state;
+})(typeof window !== 'undefined' ? window : globalThis);

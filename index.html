@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140b34">
+  <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
+  <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="backdrop" aria-hidden="true"></canvas>
+
+  <div id="app">
+    <header id="topbar">
+      <button id="btn-logo" class="logo" title="ホームへ">
+        <span class="logo-mark" aria-hidden="true">★</span>
+        <span class="logo-text">スマッシュ<em>シスターズ</em></span>
+      </button>
+      <div class="topbar-right">
+        <span id="net-pill" class="pill offline">オフライン</span>
+        <button id="btn-sound" class="icon-btn" title="サウンド ON / OFF" aria-label="サウンド切替">♪</button>
+      </div>
+    </header>
+
+    <main id="screens">
+      <!-- ============ ホーム ============ -->
+      <section id="screen-home" class="screen active">
+        <div class="home-wrap">
+          <div class="hero">
+            <div class="hero-copy">
+              <div class="hero-kicker">ORIGINAL FIGHTERS PLATFORM BATTLE</div>
+              <h1 class="hero-title"><span>スマッシュ</span><span>シスターズ</span></h1>
+              <p class="hero-lead">四人のファイターが、終点でぶつかり合う。<br>オリジナルキャラクターだけの 1on1 プラットフォーム対戦。</p>
+              <div class="rule-chips">
+                <span>1on1</span><span>終点のみ</span><span>3ストック</span><span>アイテムなし</span>
+              </div>
+            </div>
+            <div class="hero-art">
+              <canvas id="hero-art" aria-label="四人のファイターのイラスト"></canvas>
+            </div>
+          </div>
+
+          <div class="mode-grid">
+            <article class="card mode-card" id="card-cpu">
+              <div class="mode-head">
+                <span class="mode-badge cpu">CPU対戦</span>
+                <h2>ひとりで特訓</h2>
+              </div>
+              <p class="mode-desc">レベル1〜9のCPUと1v1。レベルが上がるほど反応が速くなり、攻めも復帰も正確になる。</p>
+              <div class="level-label">CPUレベル <strong id="home-level-label">5</strong><span id="home-level-word">ふつう</span></div>
+              <div class="level-grid" id="home-level-grid" role="group" aria-label="CPUレベル選択"></div>
+              <button id="btn-go-select" class="btn primary big">キャラクターを選ぶ <span class="arr">▶</span></button>
+            </article>
+
+            <article class="card mode-card" id="card-online">
+              <div class="mode-head">
+                <span class="mode-badge online">オンライン対戦</span>
+                <h2>だれかと1v1</h2>
+              </div>
+              <p class="mode-desc">ルームコードで友だちを招待するか、クイックマッチで対戦相手を探そう。</p>
+              <label class="field"><span>プレイヤー名</span>
+                <input id="input-name" maxlength="12" placeholder="プレイヤー" autocomplete="off">
+              </label>
+              <div class="online-actions">
+                <button id="btn-create-room" class="btn primary">ルームを作る</button>
+                <button id="btn-quick" class="btn secondary">クイックマッチ</button>
+              </div>
+              <div class="join-row">
+                <input id="input-room" maxlength="4" placeholder="コード" autocomplete="off" spellcheck="false" aria-label="ルームコード">
+                <button id="btn-join-room" class="btn ghost">コードで参加</button>
+              </div>
+              <div id="quick-status" class="quick-status hidden">
+                <span class="spinner"></span><span id="quick-status-text">相手を探しています…</span>
+                <button id="btn-cancel-quick" class="btn tiny">やめる</button>
+              </div>
+              <p class="online-note">同じサーバーに接続した2人で対戦します。ルームコードは4文字です。</p>
+            </article>
+          </div>
+
+          <section class="card howto">
+            <h2 class="block-title">あそびかた</h2>
+            <div class="howto-grid">
+              <div class="key-list">
+                <div class="key-row"><span class="keycap">A</span><span class="keycap">D</span><span class="key-desc"><b>左右に移動</b><small>向いている方向で技の「前・後」が変わる</small></span></div>
+                <div class="key-row"><span class="keycap">S</span><span class="key-desc"><b>ジャンプ</b><small>空中でもう一度だけジャンプ可能。着地で回復</small></span></div>
+                <div class="key-row"><span class="keycap">J</span><span class="key-desc"><b>攻撃1</b><small>地上／空中、前・後・ニュートラルで技が変化</small></span></div>
+                <div class="key-row"><span class="keycap">K</span><span class="key-desc"><b>攻撃2（必殺技）</b><small>キャラごとの個性が出る技。空中では1回まで</small></span></div>
+                <div class="key-row"><span class="keycap">L</span><span class="key-desc"><b>復帰技</b><small>上昇して場外から戻る。キャラごとに性能が違う</small></span></div>
+              </div>
+              <div class="rule-list">
+                <h3>ルール</h3>
+                <ul>
+                  <li>ステージは<strong>終点</strong>のみ。足場やアイテムはありません。</li>
+                  <li><strong>3ストック</strong>制。画面外に吹っ飛ぶとストックが1つ減り、中央の空中から復帰します。</li>
+                  <li>ダメージが貯まるほど<strong>吹っ飛びやすく</strong>なります。相手を画面外へ送り出そう。</li>
+                  <li>空中ジャンプ・Kの空中技・Lの復帰技は、それぞれ<strong>着地で回復</strong>します。</li>
+                  <li>キーボードは <span class="keycap mini">←</span><span class="keycap mini">→</span><span class="keycap mini">↑</span> でも移動・ジャンプ可能。<span class="keycap mini">Esc</span> / <span class="keycap mini">P</span> でポーズ、<span class="keycap mini">M</span> でサウンド切替。</li>
+                  <li>スマホ・タブレットでは画面下の<strong>タッチボタン</strong>で操作できます。</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <section class="roster-section">
+            <h2 class="section-title">ファイター紹介</h2>
+            <div id="roster-grid" class="roster-grid"></div>
+          </section>
+
+          <footer class="site-footer">
+            <span>スマッシュシスターズ — オリジナル作品（キャラクター・素材はすべて本作独自のものです）</span>
+          </footer>
+        </div>
+      </section>
+
+      <!-- ============ キャラクター選択（CPU対戦） ============ -->
+      <section id="screen-select" class="screen">
+        <div class="page-wrap">
+          <div class="page-head">
+            <button id="btn-select-back" class="btn ghost small">◀ もどる</button>
+            <h2>キャラクター選択 <small>CPU対戦</small></h2>
+            <div class="select-level">CPUレベル <strong id="select-level-label">5</strong><span id="select-level-word">ふつう</span></div>
+          </div>
+          <div id="select-cards" class="select-cards"></div>
+          <div class="card select-detail">
+            <div class="detail-left">
+              <canvas id="select-preview" aria-label="選択中キャラクター"></canvas>
+              <div class="detail-theme" id="detail-theme"></div>
+            </div>
+            <div class="detail-mid">
+              <div class="char-title-line"><h3 id="detail-name">アカネ</h3><span id="detail-reading">AKANE</span></div>
+              <div id="detail-subtitle" class="detail-subtitle">紅蓮の剣士</div>
+              <p id="detail-catch" class="detail-catch"></p>
+              <p id="detail-profile" class="detail-profile"></p>
+              <div id="detail-glyphs" class="glyphs"></div>
+            </div>
+            <div class="detail-right">
+              <h4>おぼえる技</h4>
+              <ul id="detail-moves" class="move-list"></ul>
+              <button id="btn-start-cpu" class="btn primary big">たたかう！</button>
+              <p class="detail-note">相手: CPU Lv.<span id="detail-level">5</span> ／ 終点 ／ 3ストック</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ オンラインロビー ============ -->
+      <section id="screen-online" class="screen">
+        <div class="page-wrap">
+          <div class="page-head">
+            <button id="btn-online-leave" class="btn ghost small">◀ 退出する</button>
+            <h2>オンラインロビー</h2>
+            <div class="room-pill">ルームコード <strong id="lobby-room-code">----</strong>
+              <button id="btn-copy-room" class="btn tiny">コピー</button>
+            </div>
+          </div>
+          <div class="lobby-layout">
+            <div class="slot-col">
+              <div id="slot-you" class="card slot you"></div>
+              <div class="vs-badge">VS</div>
+              <div id="slot-peer" class="card slot peer"></div>
+              <div id="lobby-status" class="lobby-status"></div>
+              <div class="lobby-buttons">
+                <button id="btn-lobby-ready" class="btn secondary big">準備完了にする</button>
+                <button id="btn-lobby-start" class="btn primary big">対戦開始！</button>
+              </div>
+            </div>
+            <div class="card lobby-pick">
+              <h3>キャラクターをえらぶ</h3>
+              <div id="lobby-char-grid" class="lobby-char-grid"></div>
+              <p class="online-note">キャラクターはあとから変更できます。ゲストは「準備完了」を押して合図を送り、ホストが「対戦開始！」を押すとバトルが始まります。</p>
+              <div class="lobby-settings"><span>終点</span><span>3ストック</span><span>1on1</span><span>アイテムなし</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ バトル ============ -->
+      <section id="screen-battle" class="screen">
+        <div class="battle-wrap">
+          <canvas id="game-canvas" width="1280" height="720" aria-label="バトル画面"></canvas>
+        </div>
+        <div class="battle-top-btns">
+          <button id="btn-pause" class="btn glass tiny" title="ポーズ (Esc / P)">⏸ ポーズ</button>
+          <button id="btn-battle-sound" class="btn glass tiny" title="サウンド切替">♪</button>
+        </div>
+        <div id="battle-net" class="battle-net hidden"></div>
+        <div id="touch-controls" class="touch-controls" aria-hidden="true">
+          <div class="tc-move">
+            <button class="tc-btn tc-dir" data-key="left" aria-label="左へ移動">◀</button>
+            <button class="tc-btn tc-dir" data-key="right" aria-label="右へ移動">▶</button>
+          </div>
+          <div class="tc-actions">
+            <button class="tc-btn tc-l" data-key="l" aria-label="復帰技">L</button>
+            <button class="tc-btn tc-j" data-key="j" aria-label="攻撃1">J</button>
+            <button class="tc-btn tc-k" data-key="k" aria-label="攻撃2">K</button>
+            <button class="tc-btn tc-jump" data-key="jump" aria-label="ジャンプ">S</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ リザルト ============ -->
+      <section id="screen-result" class="screen overlay-screen">
+        <div class="card result-card">
+          <div id="result-banner" class="result-banner">WIN</div>
+          <div class="result-main">
+            <div class="result-art"><canvas id="result-preview" aria-label="勝者キャラクター"></canvas></div>
+            <div class="result-info">
+              <div class="result-label">WINNER</div>
+              <div id="result-winner-name" class="result-winner-name"></div>
+              <div id="result-winner-char" class="result-winner-char"></div>
+              <div id="result-quote" class="result-quote"></div>
+            </div>
+          </div>
+          <div id="result-stats" class="result-stats"></div>
+          <div id="result-online-note" class="result-online-note hidden"></div>
+          <div class="result-buttons">
+            <button id="btn-rematch" class="btn primary big">もういちど対戦</button>
+            <button id="btn-change-char" class="btn secondary">キャラクターを変える</button>
+            <button id="btn-result-home" class="btn ghost">ホームへ</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============ ポーズ ============ -->
+    <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="ポーズ">
+      <div class="card pause-card">
+        <h2>ポーズ中</h2>
+        <p id="pause-note" class="pause-note"></p>
+        <div class="pause-buttons">
+          <button id="btn-resume" class="btn primary big">つづける</button>
+          <button id="btn-pause-restart" class="btn secondary">はじめから</button>
+          <button id="btn-pause-quit" class="btn ghost">ホームへもどる</button>
+        </div>
+        <div class="pause-keys">
+          <span><b>A</b> 左</span><span><b>D</b> 右</span><span><b>S</b> ジャンプ</span>
+          <span><b>J</b> 攻撃1</span><span><b>K</b> 攻撃2</span><span><b>L</b> 復帰技</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="toasts" aria-live="polite"></div>
+  </div>
+
+  <script src="js/characters.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/sprites2.js"></script>
+  <script src="js/sprites3.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
