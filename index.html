@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261216f">
+  <link rel="stylesheet" href="css/style.css?v=20261217d">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -113,8 +113,9 @@
             <h2 class="block-title">あそびかた</h2>
             <div class="howto-grid">
               <div class="key-list">
-                <div class="key-row"><span class="keycap">A</span><span class="keycap">D</span><span class="key-desc"><b>左右に移動</b><small>向いている方向で技の「前・後」が変わる</small></span></div>
-                <div class="key-row"><span class="keycap">S</span><span class="key-desc"><b>ジャンプ</b><small>空中でもう一度だけジャンプ可能。着地で回復</small></span></div>
+                <div class="key-row"><span class="keycap">A</span><span class="keycap">D</span><span class="key-desc"><b>左右に移動</b><small>同じ方向を2回押すとダッシュ。向いている方向で技の「前・後」が変わる</small></span></div>
+                <div class="key-row"><span class="keycap">S</span><span class="key-desc"><b>ジャンプ</b><small>空中でもう一度だけジャンプ可能。軽く押すと小ジャンプ</small></span></div>
+                <div class="key-row"><span class="keycap">↓</span><span class="keycap mini">Shift</span><span class="key-desc"><b>急降下</b><small>空中で押すと速く落下。着地硬直はジャンプでキャンセル可能</small></span></div>
                 <div class="key-row"><span class="keycap">J</span><span class="key-desc"><b>攻撃1</b><small>地上／空中、前・後・ニュートラルで技が変化</small></span></div>
                 <div class="key-row"><span class="keycap">K</span><span class="key-desc"><b>攻撃2（必殺技）</b><small>キャラごとの個性が出る技。空中では1回まで</small></span></div>
                 <div class="key-row"><span class="keycap">L</span><span class="key-desc"><b>復帰技</b><small>上昇して場外から戻る。キャラごとに性能が違う</small></span></div>
@@ -126,6 +127,7 @@
                   <li><strong>3ストック</strong>制。画面外に吹っ飛ぶとストックが1つ減り、中央の空中から復帰します。</li>
                   <li>ダメージが貯まるほど<strong>吹っ飛びやすく</strong>なります。相手を画面外へ送り出そう。</li>
                   <li>空中ジャンプ・Kの空中技・Lの復帰技は、それぞれ<strong>着地で回復</strong>します。</li>
+                  <li>ステージの外に落ちても、<strong>奈落の上昇気流</strong>で落下はゆるやか。あわてず空中ジャンプ（S）と復帰技（L）で戻れます。</li>
                   <li>キーボードは <span class="keycap mini">←</span><span class="keycap mini">→</span><span class="keycap mini">↑</span> でも移動・ジャンプ可能。<span class="keycap mini">Esc</span> / <span class="keycap mini">P</span> でポーズ、<span class="keycap mini">M</span> でサウンド切替。</li>
                   <li>スマホ・タブレットでは画面下の<strong>タッチボタン</strong>で操作できます。</li>
                 </ul>
@@ -225,6 +227,7 @@
             <button class="tc-btn tc-l" data-key="l" aria-label="復帰技">L</button>
             <button class="tc-btn tc-j" data-key="j" aria-label="攻撃1">J</button>
             <button class="tc-btn tc-k" data-key="k" aria-label="攻撃2">K</button>
+            <button class="tc-btn tc-down" data-key="down" aria-label="急降下">▼</button>
             <button class="tc-btn tc-jump" data-key="jump" aria-label="ジャンプ">S</button>
           </div>
         </div>
@@ -274,17 +277,17 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261216f"></script>
-  <script src="js/game.js?v=20261216f"></script>
-  <script src="js/ai.js?v=20261216f"></script>
-  <script src="js/input.js?v=20261216f"></script>
-  <script src="js/audio.js?v=20261216f"></script>
-  <script src="js/sprites.js?v=20261216f"></script>
-  <script src="js/sprites2.js?v=20261216f"></script>
-  <script src="js/sprites3.js?v=20261216f"></script>
-  <script src="js/render.js?v=20261216f"></script>
-  <script src="js/net.js?v=20261216f"></script>
-  <script src="js/ui.js?v=20261216f"></script>
-  <script src="js/app.js?v=20261216f"></script>
+  <script src="js/characters.js?v=20261217d"></script>
+  <script src="js/game.js?v=20261217d"></script>
+  <script src="js/ai.js?v=20261217d"></script>
+  <script src="js/input.js?v=20261217d"></script>
+  <script src="js/audio.js?v=20261217d"></script>
+  <script src="js/sprites.js?v=20261217d"></script>
+  <script src="js/sprites2.js?v=20261217d"></script>
+  <script src="js/sprites3.js?v=20261217d"></script>
+  <script src="js/render.js?v=20261217d"></script>
+  <script src="js/net.js?v=20261217d"></script>
+  <script src="js/ui.js?v=20261217d"></script>
+  <script src="js/app.js?v=20261217d"></script>
 </body>
 </html>

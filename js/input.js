@@ -10,6 +10,8 @@
     KeyA: 'left', ArrowLeft: 'left',
     KeyD: 'right', ArrowRight: 'right',
     KeyS: 'jump', ArrowUp: 'jump',
+    ArrowDown: 'down',
+    ShiftLeft: 'down', ShiftRight: 'down',
     KeyJ: 'j', KeyK: 'k', KeyL: 'l'
   };
 
@@ -22,7 +24,7 @@
 
   class InputManager {
     constructor() {
-      this.held = { left: false, right: false, jump: false, j: false, k: false, l: false };
+      this.held = { left: false, right: false, jump: false, down: false, j: false, k: false, l: false };
       this.pressed = { jump: false, j: false, k: false, l: false };
       this.enabled = true;
       this.onKey = null;
@@ -73,6 +75,7 @@
       const s = {
         left: this.held.left, right: this.held.right,
         jump: this.held.jump, jumpP: this.pressed.jump,
+        down: this.held.down,
         j: this.held.j, jP: this.pressed.j,
         k: this.held.k, kP: this.pressed.k,
         l: this.held.l, lP: this.pressed.l

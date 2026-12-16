@@ -7,7 +7,7 @@
   const SS = root.SS;
   const doc = root.document;
   const TICK = 1 / 60;
-  const EMPTY_INPUT = { left: false, right: false, jump: false, jumpP: false, j: false, jP: false, k: false, kP: false, l: false, lP: false };
+  const EMPTY_INPUT = { left: false, right: false, jump: false, jumpP: false, down: false, j: false, jP: false, k: false, kP: false, l: false, lP: false };
   const CHAR_IDS = ['akane', 'mint', 'sora', 'garnet'];
 
   const state = {
@@ -36,6 +36,7 @@
 
   let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
   let frameMsEma = 16, qualityTimer = 0, qualityNotified = false, lastErrorKey = '';
+  let rafEma = 16.7, lastFrameAt = 0;
 
   function $(id) { return doc.getElementById(id); }
   function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
@@ -291,7 +292,7 @@
         if (msg.d) {
           const d = msg.d;
           state.guestInput = {
-            left: !!d.l, right: !!d.r, jump: !!d.j, jumpP: !!d.jp,
+            left: !!d.l, right: !!d.r, jump: !!d.j, jumpP: !!d.jp, down: !!d.dn,
             j: !!d.a, jP: !!d.ap, k: !!d.b, kP: !!d.bp, l: !!d.c, lP: !!d.cp
           };
         }
@@ -496,7 +497,7 @@
     state.net.send({
       type: 'in',
       d: {
-        l: a.left ? 1 : 0, r: a.right ? 1 : 0, j: a.jump ? 1 : 0, jp: a.jumpP ? 1 : 0,
+        l: a.left ? 1 : 0, r: a.right ? 1 : 0, j: a.jump ? 1 : 0, jp: a.jumpP ? 1 : 0, dn: a.down ? 1 : 0,
         a: a.j ? 1 : 0, ap: a.jP ? 1 : 0, b: a.k ? 1 : 0, bp: a.kP ? 1 : 0,
         c: a.l ? 1 : 0, cp: a.lP ? 1 : 0
       }
@@ -918,9 +919,10 @@
     const ms = performance.now() - t0;
     frameMsEma = frameMsEma * 0.92 + ms * 0.08;
     qualityTimer += ms;
-    if (qualityTimer < 2500) return;
+    if (qualityTimer < 1800) return;
     qualityTimer = 0;
-    if (frameMsEma > 26 && state.screen === 'battle' && state.renderer.canDowngrade()) {
+    const slow = frameMsEma > 24 || rafEma > 30;
+    if (slow && state.screen === 'battle' && state.renderer.canDowngrade()) {
       state.renderer.downgrade();
       if (!qualityNotified) {
         qualityNotified = true;
@@ -931,6 +933,12 @@
 
   function frame(now) {
     root.requestAnimationFrame(frame);
+    if (lastFrameAt) {
+      const fdt = now - lastFrameAt;
+      if (fdt > 0 && fdt < 80) rafEma = rafEma * 0.9 + fdt * 0.1;
+      else if (fdt >= 250) rafEma = 16.7; // タブ復帰時はリセット
+    }
+    lastFrameAt = now;
     lastRaf = now;
     try { simulate(now, false); } catch (e) { reportRuntimeError(e, 'ゲーム更新'); }
     const t0 = root.performance ? performance.now() : 0;
@@ -990,7 +998,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261216f');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217d');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

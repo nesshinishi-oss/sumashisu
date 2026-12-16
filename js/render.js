@@ -55,8 +55,9 @@
         root.__ssShowError('Canvas 2D を初期化できませんでした。ブラウザ設定のハードウェアアクセラレーションを確認してください。');
       }
       this.q = 1;
-      this.qCap = 1.5;
-      this.qFloor = 0.7;
+      this.qCap = 1.15;
+      this.qFloor = 0.6;
+      this.qMin = 0.8;
       this.resize();
       this.cdShow = { n: 0, t: 0 };
       this.time = 0;
@@ -76,10 +77,10 @@
       this.q = q;
     }
 
-    canDowngrade() { return this.q > this.qFloor + 0.01; }
+    canDowngrade() { return this.q > this.qMin + 0.01; }
 
     downgrade() {
-      this.qCap = Math.max(this.qFloor, Math.round((this.q - 0.2) * 100) / 100);
+      this.qCap = Math.max(this.qMin, Math.round((this.q - 0.15) * 100) / 100);
       this.resize();
     }
 
@@ -131,8 +132,9 @@
       // VFX
       for (let i = 0; i < game.vfx.length; i++) this.drawVfx(ctx, game.vfx[i]);
 
-      // パーティクル
-      for (let i = 0; i < game.particles.length; i++) this.drawParticle(ctx, game.particles[i]);
+      // パーティクル（負荷対策で同時描画数に上限）
+      const pStart = Math.max(0, game.particles.length - 160);
+      for (let i = pStart; i < game.particles.length; i++) this.drawParticle(ctx, game.particles[i]);
 
       // 画面外インジケーター
       if (game.phase === 'playing') {
@@ -195,6 +197,29 @@
       ctx.restore();
     }
 
+    // HUD用のキャラアイコン（毎フレーム描き直さず、キャラ・向きごとにキャッシュ）
+    iconCanvas(f) {
+      if (!this._icons) this._icons = {};
+      const key = f.charId + '|' + f.facing + '|' + (f.dead ? 1 : 0);
+      let c = this._icons[key];
+      if (!c) {
+        const S = 1.4;
+        c = root.document.createElement('canvas');
+        c.width = Math.round(64 * S); c.height = Math.round(64 * S);
+        const g = c.getContext('2d');
+        g.scale(S, S);
+        g.save();
+        g.beginPath(); g.arc(32, 32, 30, 0, TAU); g.clip();
+        SS.Sprites.drawFighter(g, f.charId, {
+          x: 32, y: 57, scale: 0.66, facing: f.facing,
+          pose: f.dead ? 'hit' : 'idle', t: 0
+        });
+        g.restore();
+        this._icons[key] = c;
+      }
+      return c;
+    }
+
     drawFighter(ctx, f, game, time, opts) {
       if (f.dead) return;
       const char = f.char;
@@ -243,10 +268,8 @@
         this.drawAttackFx(ctx, f, time, col, info, false);
       }
 
-      // キャラクター本体
-      const blinkHit = f.hitFlash > 0 && Math.floor(time * 40) % 2 === 0;
+      // キャラクター本体（ヒット中は専用エフェクトで明滅を表現）
       ctx.save();
-      if (blinkHit) { try { ctx.filter = 'brightness(2.6) saturate(0.4)'; } catch (e) {} }
       SS.Sprites.drawFighter(ctx, f.charId, {
         x: f.x, y: f.y, facing: f.facing, scale: CHAR_SCALE,
         pose: info.pose, p: info.p, t: f.animTime || time, alpha: alpha
@@ -699,10 +722,7 @@
       ctx.fillStyle = hexA(col.dark, 0.9);
       ctx.beginPath(); ctx.arc(ix, iy, 32, 0, TAU); ctx.fill();
       ctx.strokeStyle = col.main; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.save();
-      ctx.beginPath(); ctx.arc(ix, iy, 30, 0, TAU); ctx.clip();
-      SS.Sprites.drawFighter(ctx, f.charId, { x: ix, y: iy + 25, scale: 0.66, facing: side === 0 ? 1 : -1, pose: f.dead ? 'hit' : 'idle', t: f.animTime || time });
-      ctx.restore();
+      ctx.drawImage(this.iconCanvas(f), ix - 32, iy - 32, 64, 64);
 
       // 名前・キャラ名
       const tx = side === 0 ? x + 88 : x + w - 88;

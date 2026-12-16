@@ -8,12 +8,29 @@
   const SS = root.SS || (root.SS = {});
 
   const W = 1280, H = 720;
-  const STAGE = { x1: 320, x2: 960, y: 560, thick: 38 };
-  const BLAST = { l: -110, r: 1390, t: -240, b: 960 };
+  // 終点ステージ（画面幅 1280 に対して 900 幅）
+  const STAGE = { x1: 190, x2: 1090, y: 560, thick: 38 };
+  // 撃墜ライン（ステージ端から左右 570、下面から 730 下）
+  const BLAST = { l: -380, r: 1660, t: -340, b: 1290 };
+  // 奈落（ステージより下）では上昇気流で落下がゆるやかになり、復帰の猶予が増える
+  const ABYSS = { liftY: 18, gravityScale: 0.72, maxFall: 600 };
+  // 操作感の調整値
+  const MOVE = {
+    groundMul: 1.12,      // 地上移動速度
+    airMul: 1.16,         // 空中移動速度
+    airAccel: 3400,       // 空中の加速
+    airReverse: 1500,     // 空中で逆方向へ切り返す加速
+    dashMul: 1.6,         // ダッシュ速度倍率
+    dashTime: 0.34,       // ダッシュ持続
+    dashWindow: 0.3,      // 同じ方向の2回押しを受け付ける時間
+    jumpCut: 1.5,         // ジャンプボタンを離したときの追加重力（小ジャンプ）
+    fastFall: 1220,       // 急降下の落下速度
+    landLagMul: 0.68      // 着地硬直の倍率
+  };
   const TICK = 1 / 60;
   const EMPTY_INPUT = {
     left: false, right: false, jump: false, jumpP: false,
-    j: false, jP: false, k: false, kP: false, l: false, lP: false, dir: 0
+    j: false, jP: false, k: false, kP: false, l: false, lP: false, dir: 0, down: false
   };
   const SPAWN_X = [448, 832];
   const RESPAWN_X = 640, RESPAWN_Y = 208;
@@ -77,6 +94,8 @@
         percent: 0, stocks: this.settings.stocks,
         jumpsLeft: 1, recoveryUsed: false, airSpecialUsed: false,
         hitstun: 0, invuln: 0, hitstop: 0,
+        prevDir: 0, lastTapDir: 0, tapT: 0, dashT: 0, dashDir: 1, dashDust: 0, fastFall: false,
+        jumpBuf: 0, coyote: 0, usedCoyote: false,
         dead: false, eliminated: false, respawnTimer: 0,
         landLag: 0, hitFlash: 0,
         comboBy: -1, comboCount: 0, comboDamage: 0, comboTimer: 0,
@@ -86,6 +105,23 @@
     }
 
     emit(ev) { this.events.push(ev); }
+
+    // ダッシュの土煙
+    spawnDust(f) {
+      const dir = f.facing;
+      for (let i = 0; i < 2; i++) {
+        this.particles.push({
+          x: f.x - dir * (10 + Math.random() * 14),
+          y: f.y - 2 - Math.random() * 7,
+          vx: -dir * (70 + Math.random() * 110),
+          vy: -30 - Math.random() * 70,
+          life: 0.3 + Math.random() * 0.18, maxLife: 0.5,
+          size: 2.5 + Math.random() * 3,
+          color: i ? 'rgba(200,225,255,0.55)' : 'rgba(255,220,180,0.5)',
+          gravity: -20, shape: 'circle', rot: 0, vr: 0
+        });
+      }
+    }
 
     other(f) { return this.fighters[1 - f.id] || null; }
 
@@ -195,6 +231,11 @@
 
       const st = f.char.stats;
 
+      // ジャンプの先行入力（着地直前に押しても出る）と崖際の猶予（コヨーテタイム）
+      f.jumpBuf = inp.jumpP ? 0.12 : Math.max(0, f.jumpBuf - dt);
+      if (f.grounded) { f.coyote = 0.09; f.usedCoyote = false; }
+      else f.coyote = Math.max(0, f.coyote - dt);
+
       // 気絶（吹っ飛び）中
       if (f.state === 'hitstun') {
         if (inp.dir !== 0 && f.stateT < 0.16) {
@@ -224,6 +265,17 @@
       // 着地硬直
       if (f.state === 'landing') {
         f.stateT += dt;
+        // 着地硬直はジャンプでキャンセルできる（もたつき感の解消）
+        if (f.grounded && (inp.jumpP || f.jumpBuf > 0) && f.stateT > 0.02) {
+          f.state = 'free'; f.stateT = 0; f.landLag = 0;
+          f.jumpBuf = 0;
+          f.grounded = false;
+          f.vy = -st.jumpVel;
+          if (inp.dir !== 0) f.facing = inp.dir;
+          f.vx = (inp.dir !== 0 ? inp.dir : f.facing) * Math.max(Math.abs(f.vx) * 0.7, st.runSpeed * MOVE.groundMul * 0.55);
+          this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
+          return;
+        }
         if (f.grounded) {
           f.vx = approach(f.vx, 0, 3200 * dt);
           f.x += f.vx * dt;
@@ -255,46 +307,100 @@
       const st = f.char.stats;
       const dir = inp.dir;
 
+      // ダッシュ: 地上で同じ方向を素早く2回押す
+      if (f.dashT > 0) {
+        f.dashT = Math.max(0, f.dashT - dt);
+        if (dir !== 0 && dir !== f.dashDir) f.dashT = 0;
+      }
+      if (f.grounded) {
+        if (dir !== 0 && dir !== f.prevDir) {
+          if (f.tapT > 0 && f.lastTapDir === dir) {
+            f.dashT = MOVE.dashTime;
+            f.dashDir = dir;
+            f.dashDust = 0;
+            this.emit({ type: 'dash', x: f.x, y: f.y, c: f.charId, dir: dir });
+          }
+          f.lastTapDir = dir;
+          f.tapT = MOVE.dashWindow;
+        }
+        if (f.tapT > 0) f.tapT = Math.max(0, f.tapT - dt);
+      }
+      f.prevDir = dir;
+
       // 割り込み優先度: L > J > K > ジャンプ
       if (inp.lP && this.tryAttack(f, 'l', dir, inp)) return;
       if (inp.jP && this.tryAttack(f, 'j', dir, inp)) return;
       if (inp.kP && this.tryAttack(f, 'k', dir, inp)) return;
 
       if (!f.grounded) {
-        // 空中ジャンプ（1回だけ／着地で回復）
-        if (inp.jumpP && f.jumpsLeft > 0) {
+        // 崖から落ちた直後は地上ジャンプと同じ感覚で復帰できる（コヨーテタイム）
+        if ((inp.jumpP || f.jumpBuf > 0) && f.coyote > 0 && !f.usedCoyote) {
+          f.usedCoyote = true; f.coyote = 0; f.jumpBuf = 0;
+          f.vy = -st.jumpVel;
+          if (dir !== 0) f.facing = dir;
+          f.vx = dir !== 0
+            ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * MOVE.groundMul * 0.6)
+            : f.vx * 0.4;
+          this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
+        // 空中ジャンプ（1回だけ／着地で回復）。押した方向へ向き直れる
+        } else if ((inp.jumpP || f.jumpBuf > 0) && f.jumpsLeft > 0) {
           f.jumpsLeft--;
+          f.jumpBuf = 0;
           f.vy = -st.airJumpVel;
-          f.vx *= 0.55;
+          if (dir !== 0) {
+            f.facing = dir;
+            f.vx = dir * Math.max(Math.abs(f.vx) * 0.75, st.airSpeed * MOVE.airMul * 0.92);
+          } else {
+            f.vx *= 0.55;
+          }
           this.emit({ type: 'djump', x: f.x, y: f.y, c: f.charId });
         }
-      } else if (inp.jumpP) {
+      } else if (inp.jumpP || f.jumpBuf > 0) {
         if (dir !== 0) f.facing = dir;
         f.grounded = false;
+        f.jumpBuf = 0; f.coyote = 0;
         f.vy = -st.jumpVel;
-        f.vx = dir !== 0 ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * 0.55) : f.vx * 0.4;
+        const jumpSpeed = (f.dashT > 0 ? st.runSpeed * MOVE.groundMul * MOVE.dashMul : st.runSpeed) * 0.6;
+        f.vx = dir !== 0 ? dir * Math.max(Math.abs(f.vx) * 0.92, jumpSpeed) : f.vx * 0.4;
+        f.dashT = 0;
         this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
       }
 
       if (f.grounded) {
+        const runMax = st.runSpeed * MOVE.groundMul;
+        const maxSpeed = f.dashT > 0 ? runMax * MOVE.dashMul : runMax;
         if (dir !== 0) {
           f.facing = dir;
-          f.vx = approach(f.vx, dir * st.runSpeed, 4600 * dt);
+          f.vx = approach(f.vx, dir * maxSpeed, (f.dashT > 0 ? 9000 : 4600) * dt);
         } else {
           f.vx = approach(f.vx, 0, 4400 * dt);
         }
         f.x += f.vx * dt;
         f.y = STAGE.y;
+        if (f.dashT > 0) {
+          f.dashDust = (f.dashDust || 0) - dt;
+          if (f.dashDust <= 0) { f.dashDust = 0.055; this.spawnDust(f); }
+        }
         this.checkSlipOff(f);
       } else {
-        const accel = 2500 * dt;
+        // 急降下（↓）。ふっとび中は無効
+        f.fastFall = !!(inp.down && f.vy > -260);
+        const accel = (f.fastFall ? 1500 : MOVE.airAccel) * dt;
         if (dir !== 0) {
-          if (f.vx * dir < st.airSpeed) f.vx = approach(f.vx, dir * st.airSpeed, accel);
-          else f.vx = approach(f.vx, dir * st.airSpeed, 900 * dt);
+          const airMax = st.airSpeed * MOVE.airMul;
+          if (f.vx * dir < airMax) f.vx = approach(f.vx, dir * airMax, accel);
+          else f.vx = approach(f.vx, dir * airMax, MOVE.airReverse * dt);
         } else {
-          f.vx = approach(f.vx, 0, 800 * dt);
+          f.vx = approach(f.vx, 0, 900 * dt);
         }
-        f.vy = Math.min(f.vy + st.gravity * dt, st.fallSpeed);
+        // 小ジャンプ: 上昇中にジャンプボタンを離すと上昇が早く止まる
+        if (f.vy < 0 && !inp.jump) f.vy += st.gravity * MOVE.jumpCut * dt;
+        // 奈落では上昇気流でゆっくり落ちる（急降下中は除く）
+        const abyss = !f.fastFall && f.y > STAGE.y + ABYSS.liftY;
+        const grav = st.gravity * (abyss ? ABYSS.gravityScale : 1);
+        const maxFall = f.fastFall ? MOVE.fastFall
+          : (abyss ? Math.min(st.fallSpeed, ABYSS.maxFall) : st.fallSpeed);
+        f.vy = Math.min(f.vy + grav * dt, maxFall);
         this.integrate(f, dt);
       }
       this.checkKO(f);
@@ -302,11 +408,18 @@
 
     tryAttack(f, key, dir, inp) {
       let ctx;
+      let dashAttack = false;
       if (key === 'l') {
         if (f.recoveryUsed) return false;
         ctx = 'l';
         f.recoveryUsed = true;
       } else {
+        // ダッシュ中は前方向の技で攻撃し、勢いを乗せる（ダッシュ攻撃）
+        if (f.grounded && f.dashT > 0) {
+          dashAttack = true;
+          if (dir === 0) dir = f.facing;
+          f.dashT = 0;
+        }
         const base = key + (f.grounded ? '_ground' : '_air');
         if (dir !== 0) ctx = base + (dir === f.facing ? '_forward' : '_back');
         else ctx = base;
@@ -318,6 +431,7 @@
       const move = f.char.moves[ctx];
       if (!move) return false;
       this.startAttack(f, ctx, move, dir, inp);
+      if (dashAttack) f.vx = f.facing * f.char.stats.runSpeed * MOVE.groundMul * 0.7;
       return true;
     }
 
@@ -408,7 +522,8 @@
       } else {
         let gs = move.gravity != null ? move.gravity : 1;
         if (move.rise && t < move.rise.until) gs = move.rise.scale;
-        const grav = st.gravity * gs;
+        const inAbyss = f.y > STAGE.y + ABYSS.liftY;
+        const grav = st.gravity * gs * (inAbyss ? ABYSS.gravityScale : 1);
         // 急降下中は最高速度を緩める
         const maxFall = move.gravity != null && move.gravity > 1 ? st.fallSpeed * 1.25 + 380 : st.fallSpeed + 620;
         f.vy = Math.min(f.vy + grav * dt, maxFall);
@@ -456,7 +571,8 @@
       f.recoveryUsed = false;
       f.airSpecialUsed = false;
       if (f.state === 'attack') {
-        const lag = (move && move.landingLag != null) ? move.landingLag : (f.moveKey === 'l' ? 0.16 : 0.08);
+        const baseLag = (move && move.landingLag != null) ? move.landingLag : (f.moveKey === 'l' ? 0.16 : 0.08);
+        const lag = Math.max(0.04, baseLag * MOVE.landLagMul);
         f.state = 'landing'; f.stateT = 0; f.landLag = lag;
         f.vx *= 0.55;
         f.moveKey = null; f.move = null; f.hitGroups = {};
@@ -496,6 +612,7 @@
       f.hitstun = 0; f.hitstop = 0; f.invuln = 0;
       f.state = 'dead'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {};
       f.vx = 0; f.vy = 0; f.grounded = false;
+      f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true; f.fastFall = false;
       f.comboCount = 0; f.comboDamage = 0; f.comboBy = -1; f.comboTimer = 0;
       f.dead = true;
       if (f.stocks <= 0) { f.eliminated = true; f.respawnTimer = 0; }
@@ -522,6 +639,7 @@
       f.moveKey = null; f.move = null; f.hitGroups = {};
       f.percent = 0;
       f.jumpsLeft = 1; f.recoveryUsed = false; f.airSpecialUsed = false;
+      f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true;
       f.hitstun = 0; f.hitstop = 0; f.invuln = 2.0; f.hitFlash = 0;
       f.comboBy = -1; f.comboCount = 0; f.comboDamage = 0; f.comboTimer = 0;
       f.respawnTimer = 0; f.landLag = 0;

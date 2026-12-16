@@ -254,32 +254,57 @@
     return SP._bg;
   };
 
-  SP.drawBackground = function (ctx, t) {
-    ctx.drawImage(SP.getBg(), 0, 0);
-    // 流れるオーロラ
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+  SP._auroraCv = null;
+  SP._auroraT = -99;
+
+  function paintAurora(g, t) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, 640, 360);
+    g.save();
+    g.scale(0.5, 0.5);
+    g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 3; k++) {
       const baseY = 120 + k * 70;
-      const grad = ctx.createLinearGradient(0, baseY - 60, 0, baseY + 120);
+      const grad = g.createLinearGradient(0, baseY - 60, 0, baseY + 120);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
       grad.addColorStop(0.5, k === 0 ? 'rgba(120,255,220,0.075)' : (k === 1 ? 'rgba(255,120,200,0.07)' : 'rgba(140,140,255,0.075)'));
       grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(0, baseY);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, baseY);
       for (let x = 0; x <= 1280; x += 32) {
-        ctx.lineTo(x, baseY + Math.sin(x * 0.006 + t * 0.45 + k * 2.1) * 46 + Math.sin(x * 0.013 - t * 0.3 + k) * 22);
+        g.lineTo(x, baseY + Math.sin(x * 0.006 + t * 0.45 + k * 2.1) * 46 + Math.sin(x * 0.013 - t * 0.3 + k) * 22);
       }
-      ctx.lineTo(1280, baseY + 150); ctx.lineTo(0, baseY + 150); ctx.closePath(); ctx.fill();
+      g.lineTo(1280, baseY + 150); g.lineTo(0, baseY + 150); g.closePath(); g.fill();
     }
-    ctx.restore();
+    g.restore();
+  }
 
+  SP.drawBackground = function (ctx, t) {
+    ctx.drawImage(SP.getBg(), 0, 0);
+    // オーロラは半分の解像度で描いて拡大（大きなグラデーション塗りの負荷を削減）
+    if (typeof document !== 'undefined') {
+      if (!SP._auroraCv) {
+        SP._auroraCv = document.createElement('canvas');
+        SP._auroraCv.width = 640; SP._auroraCv.height = 360;
+      }
+      const ag = SP._auroraCv.getContext('2d');
+      if (ag) {
+        if (Math.abs(t - SP._auroraT) > 0.034) {
+          paintAurora(ag, t);
+          SP._auroraT = t;
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(SP._auroraCv, 0, 0, 1280, 720);
+        ctx.restore();
+      }
+    }
     // またたく星（動的）
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 14; i++) {
       const x = hash(i * 3.17 + 9) * 1280, y = hash(i * 7.31 + 2) * 420;
       const tw = 0.5 + 0.5 * Math.sin(t * (1.2 + hash(i) * 2.2) + i * 2.3);
-      if (tw < 0.25) continue;
+      if (tw < 0.32) continue;
       ctx.fillStyle = 'rgba(255,250,230,' + (tw * 0.9).toFixed(2) + ')';
       star(ctx, x, y, 2 + tw * 4.5, 0.8 + tw * 1.4, 4, ctx.fillStyle, null, 0, t * 0.4 + i);
     }
@@ -299,20 +324,23 @@
   /* ---------------------------------------------------------
    *  終点ステージ（浮遊結晶の台）
    * --------------------------------------------------------- */
-  SP.drawStage = function (ctx, t) {
-    const S = SS.NetConst.STAGE;
+  /* 台の静的部分を一度だけオフスクリーンに描く（毎フレームの負荷を削減） */
+  function buildStageCanvas(S) {
+    const c = document.createElement('canvas');
+    c.width = 1280; c.height = 720;
+    const ctx = c.getContext('2d');
     const x1 = S.x1, x2 = S.x2, y = S.y;
+    const sw = x2 - x1, cx = (x1 + x2) / 2;
+    const fx = function (v) { return cx + (v - 640) * (sw / 640); };
 
     // 下部の光柱（奈落から昇る魔力）
-    ctx.save();
     const pillar = ctx.createLinearGradient(0, y, 0, 760);
     pillar.addColorStop(0, 'rgba(120,220,255,0.20)'); pillar.addColorStop(1, 'rgba(120,220,255,0)');
     ctx.fillStyle = pillar;
     ctx.beginPath(); ctx.moveTo(x1 + 50, y + 30); ctx.lineTo(x2 - 50, y + 30); ctx.lineTo(x2 - 10, 760); ctx.lineTo(x1 + 10, 760); ctx.closePath(); ctx.fill();
-    ctx.restore();
 
     // 台の影
-    ell(ctx, 640, y + 54, 330, 24, 'rgba(8,4,28,0.35)');
+    ell(ctx, cx, y + 54, sw * 0.515, 24, 'rgba(8,4,28,0.35)');
 
     // 台の下面（結晶の逆ピラミッド）
     const baseG = ctx.createLinearGradient(0, y, 0, y + 130);
@@ -320,32 +348,32 @@
     ctx.beginPath();
     ctx.moveTo(x1 + 6, y + 16);
     ctx.lineTo(x2 - 6, y + 16);
-    ctx.lineTo(930, y + 48);
-    ctx.lineTo(760, y + 96);
-    ctx.lineTo(640, y + 132);
-    ctx.lineTo(520, y + 98);
-    ctx.lineTo(352, y + 50);
+    ctx.lineTo(fx(930), y + 48);
+    ctx.lineTo(fx(760), y + 96);
+    ctx.lineTo(cx, y + 132);
+    ctx.lineTo(fx(520), y + 98);
+    ctx.lineTo(fx(352), y + 50);
     ctx.closePath();
     ctx.fillStyle = baseG; ctx.fill();
     ctx.strokeStyle = 'rgba(20,10,55,0.8)'; ctx.lineWidth = 2; ctx.stroke();
 
     // 結晶の面
-    poly(ctx, [[x1 + 6, y + 16], [x2 - 6, y + 16], [900, y + 46], [440, y + 46]], 'rgba(140,120,255,0.28)');
-    poly(ctx, [[440, y + 46], [760, y + 96], [640, y + 132], [520, y + 98]], 'rgba(20,10,60,0.35)');
-    poly(ctx, [[440, y + 46], [900, y + 46], [760, y + 96]], 'rgba(180,150,255,0.18)');
-    poly(ctx, [[900, y + 46], [x2 - 6, y + 16], [930, y + 48]], 'rgba(255,150,220,0.22)');
-    poly(ctx, [[440, y + 46], [x1 + 6, y + 16], [352, y + 50]], 'rgba(255,150,220,0.20)');
+    poly(ctx, [[x1 + 6, y + 16], [x2 - 6, y + 16], [fx(900), y + 46], [fx(440), y + 46]], 'rgba(140,120,255,0.28)');
+    poly(ctx, [[fx(440), y + 46], [fx(760), y + 96], [cx, y + 132], [fx(520), y + 98]], 'rgba(20,10,60,0.35)');
+    poly(ctx, [[fx(440), y + 46], [fx(900), y + 46], [fx(760), y + 96]], 'rgba(180,150,255,0.18)');
+    poly(ctx, [[fx(900), y + 46], [x2 - 6, y + 16], [fx(930), y + 48]], 'rgba(255,150,220,0.22)');
+    poly(ctx, [[fx(440), y + 46], [x1 + 6, y + 16], [fx(352), y + 50]], 'rgba(255,150,220,0.20)');
     // 結晶の稜線
     ctx.strokeStyle = 'rgba(190,170,255,0.45)'; ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(440, y + 46); ctx.lineTo(900, y + 46);
-    ctx.moveTo(440, y + 46); ctx.lineTo(760, y + 96); ctx.lineTo(640, y + 132);
-    ctx.moveTo(900, y + 46); ctx.lineTo(760, y + 96);
-    ctx.moveTo(520, y + 98); ctx.lineTo(440, y + 46);
+    ctx.moveTo(fx(440), y + 46); ctx.lineTo(fx(900), y + 46);
+    ctx.moveTo(fx(440), y + 46); ctx.lineTo(fx(760), y + 96); ctx.lineTo(cx, y + 132);
+    ctx.moveTo(fx(900), y + 46); ctx.lineTo(fx(760), y + 96);
+    ctx.moveTo(fx(520), y + 98); ctx.lineTo(fx(440), y + 46);
     ctx.stroke();
 
     // 下に垂れる小さな結晶
-    [[520, y + 100, 10, 26], [640, y + 132, 14, 38], [760, y + 98, 11, 28], [430, y + 54, 8, 22], [880, y + 56, 8, 22]].forEach(function (cr) {
+    [[fx(520), y + 100, 10, 26], [cx, y + 132, 14, 38], [fx(760), y + 98, 11, 28], [fx(430), y + 54, 8, 22], [fx(880), y + 56, 8, 22]].forEach(function (cr) {
       poly(ctx, [[cr[0] - cr[2], cr[1] - 4], [cr[0] + cr[2], cr[1] - 4], [cr[0], cr[1] + cr[3]]], 'rgba(150,130,255,0.7)', 'rgba(30,16,80,0.8)', 1.2);
       poly(ctx, [[cr[0] - cr[2] * 0.4, cr[1]], [cr[0] + cr[2] * 0.4, cr[1]], [cr[0], cr[1] + cr[3] * 0.85]], 'rgba(220,210,255,0.45)');
     });
@@ -364,10 +392,11 @@
 
     // 側面のルーン模様
     ctx.save();
-    ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 2.2);
+    ctx.globalAlpha = 0.7;
     ctx.strokeStyle = '#9df3ff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
-      const rx = x1 + 78 + i * 78;
+    const runeCount = Math.max(5, Math.round(sw / 91));
+    for (let i = 0; i < runeCount; i++) {
+      const rx = x1 + (sw * (i + 1)) / (runeCount + 1);
       const ry = y + S.thick * 0.52;
       ctx.beginPath();
       if (i % 2 === 0) { ctx.moveTo(rx - 8, ry + 5); ctx.lineTo(rx, ry - 7); ctx.lineTo(rx + 8, ry + 5); ctx.closePath(); }
@@ -387,40 +416,63 @@
     topG.addColorStop(0, '#d9eeff'); topG.addColorStop(0.5, '#a9c9ff'); topG.addColorStop(1, '#8d86ef');
     ctx.fillStyle = topG; ctx.fill();
     ctx.strokeStyle = 'rgba(30,16,80,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
-    // エッジの光
-    ctx.save();
-    ctx.shadowColor = '#9df3ff'; ctx.shadowBlur = 12;
-    ctx.strokeStyle = 'rgba(190,250,255,' + (0.75 + 0.25 * Math.sin(t * 3)).toFixed(2) + ')';
-    ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1 - 4, y); ctx.lineTo(x2 + 4, y); ctx.stroke();
-    ctx.restore();
+
     // 上面の星模様
     ctx.save(); ctx.globalAlpha = 0.5;
-    for (let i = 0; i < 6; i++) {
-      const sx = 390 + i * 100;
+    const starCount = Math.max(6, Math.round(sw / 100));
+    for (let i = 0; i < starCount; i++) {
+      const sx = x1 + (sw * (i + 1)) / (starCount + 1);
       star(ctx, sx, y - 5.5, 4, 1.6, 4, 'rgba(255,255,255,0.85)', null, 0, 0.3);
     }
     ctx.restore();
 
-    // 左右の浮遊クリスタル
+    return c;
+  }
+
+  SP._stageCv = null;
+  SP._stageKey = '';
+
+  SP.drawStage = function (ctx, t) {
+    if (typeof document === 'undefined') return;
+    const S = SS.NetConst.STAGE;
+    const x1 = S.x1, x2 = S.x2, y = S.y;
+    const key = x1 + '|' + x2 + '|' + y + '|' + S.thick;
+    if (SP._stageKey !== key || !SP._stageCv) {
+      SP._stageCv = buildStageCanvas(S);
+      SP._stageKey = key;
+    }
+    if (SP._stageCv) ctx.drawImage(SP._stageCv, 0, 0);
+
+    // 上面エッジの光（脈動）
+    const edgeA = 0.75 + 0.25 * Math.sin(t * 3);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(157,243,255,' + (0.16 * edgeA).toFixed(3) + ')';
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(x1 - 4, y); ctx.lineTo(x2 + 4, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,250,255,' + edgeA.toFixed(3) + ')';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(x1 - 4, y); ctx.lineTo(x2 + 4, y); ctx.stroke();
+    ctx.restore();
+
+    // 左右の浮遊クリスタル（ゆらぎ）
     const bob = Math.sin(t * 1.3) * 6;
-    function sideCrystal(cx, cy, flip, phase) {
+    function sideCrystal(scx, cy, flip, phase) {
       ctx.save();
-      ctx.translate(cx, cy + Math.sin(t * 1.1 + phase) * 5);
+      ctx.translate(scx, cy + Math.sin(t * 1.1 + phase) * 5);
       ctx.rotate(Math.sin(t * 0.7 + phase) * 0.12);
       ctx.scale(flip, 1);
-      ctx.shadowColor = 'rgba(255,150,220,0.7)'; ctx.shadowBlur = 16;
+      poly(ctx, [[0, -42], [21, -9], [14, 32], [0, 48], [-15, 30], [-21, -9]], 'rgba(255,150,220,0.13)');
       poly(ctx, [[0, -34], [16, -8], [10, 26], [0, 40], [-11, 24], [-16, -8]], 'rgba(255,170,220,0.75)', 'rgba(60,24,100,0.85)', 1.8);
       poly(ctx, [[0, -34], [16, -8], [2, -2]], 'rgba(255,240,250,0.65)');
       poly(ctx, [[0, -34], [-16, -8], [-3, -3]], 'rgba(190,240,255,0.55)');
       poly(ctx, [[2, -2], [10, 26], [0, 40]], 'rgba(120,70,200,0.5)');
-      ctx.shadowBlur = 0;
       ctx.restore();
     }
-    sideCrystal(258, 470 + bob * 0.3, 1, 0.2);
-    sideCrystal(1022, 470 - bob * 0.3, -1, 1.9);
-    sideCrystal(196, 350 + bob * 0.5, 1, 3.1);
-    sideCrystal(1084, 350 - bob * 0.5, -1, 4.4);
+    sideCrystal(x1 - 62, 470 + bob * 0.3, 1, 0.2);
+    sideCrystal(x2 + 62, 470 - bob * 0.3, -1, 1.9);
+    sideCrystal(x1 - 124, 350 + bob * 0.5, 1, 3.1);
+    sideCrystal(x2 + 124, 350 - bob * 0.5, -1, 4.4);
   };
 
   /* ---------------------------------------------------------
