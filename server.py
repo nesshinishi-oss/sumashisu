@@ -377,7 +377,7 @@ def make_response(status: int, reason: str, ctype: str, body: bytes, extra: dict
     headers = Headers()
     headers["Content-Type"] = ctype
     headers["Content-Length"] = str(len(body))
-    headers["Cache-Control"] = "no-cache"
+    headers["Cache-Control"] = "no-store"
     headers["X-Content-Type-Options"] = "nosniff"
     if extra:
         for k, v in extra.items():

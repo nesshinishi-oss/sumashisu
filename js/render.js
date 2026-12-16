@@ -51,7 +51,12 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      if (!this.ctx && root.__ssShowError) {
+        root.__ssShowError('Canvas 2D を初期化できませんでした。ブラウザ設定のハードウェアアクセラレーションを確認してください。');
+      }
       this.q = 1;
+      this.qCap = 1.5;
+      this.qFloor = 0.7;
       this.resize();
       this.cdShow = { n: 0, t: 0 };
       this.time = 0;
@@ -60,9 +65,10 @@
     resize() {
       const dpr = Math.min(2, root.devicePixelRatio || 1);
       const rect = this.canvas.getBoundingClientRect();
-      const cw = rect.width || W, ch = rect.height || H;
+      const cw = rect.width;
       // 論理解像度 1280x720 を保ちつつ、表示サイズに合わせて解像度を調整
-      const q = clamp(Math.round((cw / W) * dpr * 100) / 100, 1, 2);
+      const want = cw > 0 ? (cw / W) * dpr : Math.min(dpr, this.qCap);
+      const q = clamp(Math.round(Math.min(want, this.qCap) * 100) / 100, this.qFloor, this.qCap);
       const w = Math.round(W * q), h = Math.round(H * q);
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w; this.canvas.height = h;
@@ -70,9 +76,16 @@
       this.q = q;
     }
 
+    canDowngrade() { return this.q > this.qFloor + 0.01; }
+
+    downgrade() {
+      this.qCap = Math.max(this.qFloor, Math.round((this.q - 0.2) * 100) / 100);
+      this.resize();
+    }
+
     render(game, time, opts) {
       opts = opts || {};
-      if (!game) return;
+      if (!game || !this.ctx) return;
       this.time = time;
       const ctx = this.ctx;
       ctx.setTransform(this.q, 0, 0, this.q, 0, 0);

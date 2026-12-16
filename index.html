@@ -7,9 +7,39 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261216f">
 </head>
 <body>
+  <div id="ss-error" role="alert" hidden></div>
+  <script>
+    /* 画面が真っ暗になる原因を可視化するための最小エラーハンドラ */
+    (function () {
+      var shown = 0;
+      function show(text) {
+        try {
+          var box = document.getElementById('ss-error');
+          if (!box) return;
+          box.hidden = false;
+          box.textContent = String(text).slice(0, 600);
+          shown++;
+        } catch (e) {}
+      }
+      window.__ssShowError = show;
+      window.addEventListener('error', function (e) {
+        if (e && e.target && (e.target.tagName === 'SCRIPT' || e.target.tagName === 'LINK')) {
+          show('読み込み失敗: ' + (e.target.src || e.target.href));
+          return;
+        }
+        var file = (e.filename || '').split('/').pop();
+        show('エラー: ' + (e.message || '不明') + (file ? ' (' + file + ':' + (e.lineno || 0) + ')' : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        show('エラー: ' + ((r && (r.message || r)) || 'Promise が失敗しました'));
+      });
+    })();
+  </script>
+
   <canvas id="backdrop" aria-hidden="true"></canvas>
 
   <div id="app">
@@ -244,17 +274,17 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/input.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/sprites.js"></script>
-  <script src="js/sprites2.js"></script>
-  <script src="js/sprites3.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/net.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/characters.js?v=20261216f"></script>
+  <script src="js/game.js?v=20261216f"></script>
+  <script src="js/ai.js?v=20261216f"></script>
+  <script src="js/input.js?v=20261216f"></script>
+  <script src="js/audio.js?v=20261216f"></script>
+  <script src="js/sprites.js?v=20261216f"></script>
+  <script src="js/sprites2.js?v=20261216f"></script>
+  <script src="js/sprites3.js?v=20261216f"></script>
+  <script src="js/render.js?v=20261216f"></script>
+  <script src="js/net.js?v=20261216f"></script>
+  <script src="js/ui.js?v=20261216f"></script>
+  <script src="js/app.js?v=20261216f"></script>
 </body>
 </html>

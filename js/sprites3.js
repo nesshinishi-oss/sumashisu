@@ -19,9 +19,22 @@
    *  ファイターを描く（足元が原点）
    *  opt: { pose, t, p, facing, scale, expr, alpha }
    * --------------------------------------------------------- */
+  function drawFallback(ctx, char) {
+    // スプライト描画が失敗したときの簡易シルエット（ゲーム進行を止めない）
+    const c = char.colors;
+    ell(ctx, 0, 2, 20, 5, 'rgba(10,5,25,0.35)');
+    poly(ctx, [[-12, -28], [-4, -28], [-6, 0], [-16, 0]], c.dark, 'rgba(15,8,30,0.8)', 1.2);
+    poly(ctx, [[4, -28], [12, -28], [16, 0], [6, 0]], c.dark, 'rgba(15,8,30,0.8)', 1.2);
+    poly(ctx, [[-14, -62], [14, -62], [12, -27], [-12, -27]], c.main, 'rgba(15,8,30,0.85)', 1.4);
+    ell(ctx, 0, -74, 13, 12.5, c.skin, 'rgba(15,8,30,0.85)', 1.3);
+    ell(ctx, 0, -81, 14, 8, c.hair);
+    ell(ctx, 4, -75, 1.7, 2.1, '#241436');
+    ell(ctx, -4, -75, 1.7, 2.1, '#241436');
+    star(ctx, 17, -58, 4, 1.8, 4, c.glow, 'rgba(15,8,30,0.6)', 0.8, 0.2);
+  }
+
   SP.drawFighter = function (ctx, charId, opt) {
     const drawer = SP._drawers[charId];
-    if (!drawer) return;
     const char = SS.CHAR_BY_ID[charId];
     if (!char) return;
     opt = opt || {};
@@ -38,7 +51,17 @@
       ctx.translate(0, -30); ctx.rotate(P.lean * facing * 0.42); ctx.translate(0, 30);
     }
     ctx.scale(facing * scale * (P.sx || 1), scale * (P.sy || 1));
-    drawer(ctx, char.colors, P, { t: opt.t || 0, expr: opt.expr });
+    try {
+      if (!drawer) throw new Error('no drawer for ' + charId);
+      drawer(ctx, char.colors, P, { t: opt.t || 0, expr: opt.expr });
+    } catch (e) {
+      if (root.console && console.error) console.error('[SS] sprite error:', charId, e);
+      if (root.__ssShowError && !SP._spriteErrorShown) {
+        SP._spriteErrorShown = true;
+        root.__ssShowError('キャラ描画エラー（' + charId + '）: ' + (e && e.message ? e.message : e));
+      }
+      drawFallback(ctx, char);
+    }
     ctx.restore();
   };
 
@@ -430,18 +453,25 @@
     if (!previewState.running) { previewState.running = true; previewState.last = 0; previewState.raf = requestAnimationFrame(tickPreviews); }
   };
 
-  let lastPreview = 0;
+  let lastPreview = 0, previewAcc = 0;
   function tickPreviews(now) {
     previewState.raf = requestAnimationFrame(tickPreviews);
     const dt = Math.min(0.05, (now - lastPreview) / 1000 || 0.016);
     lastPreview = now;
     if (!previewState.items.length) return;
+    if (root.document && root.document.hidden) return;
+    // 画面外・非表示中のプレビューは描かない（バトル中の負荷を防ぐ）
+    previewAcc += dt;
+    if (previewAcc < 1 / 30) return;
+    const step = previewAcc;
+    previewAcc = 0;
     let allGone = true;
     for (let i = 0; i < previewState.items.length; i++) {
       const it = previewState.items[i];
       if (!it.canvas.isConnected) continue;
       allGone = false;
-      it.t += dt;
+      if (it.canvas.offsetParent === null) continue;
+      it.t += step;
       SP.drawPreview(it.canvas, it.charId, {
         t: it.t, cycle: it.cycle || PREVIEW_POSES[it.charId] || ['idle', 'slash', 'cast', 'rise'],
         facing: it.facing, scale: it.scale, baseY: it.baseY, sparkle: it.sparkle, phase: i * 0.37

@@ -35,6 +35,7 @@
   };
 
   let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
+  let frameMsEma = 16, qualityTimer = 0, qualityNotified = false, lastErrorKey = '';
 
   function $(id) { return doc.getElementById(id); }
   function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
@@ -338,6 +339,16 @@
     acc = 0;
   }
 
+  function scheduleBattleResize() {
+    // レイアウト確定直後と少し後に再計測（環境によっては開始時に 0 サイズになるため）
+    const again = function () {
+      if (state.screen === 'battle' && state.renderer) state.renderer.resize();
+    };
+    if (root.requestAnimationFrame) root.requestAnimationFrame(again);
+    setTimeout(again, 120);
+    setTimeout(again, 500);
+  }
+
   function startCpuMatch(cpuCharId) {
     resetMatchState();
     state.mode = 'cpu'; state.pov = 0;
@@ -355,8 +366,9 @@
     state.ai = new SS.AI(state.cpuLevel, cpuChar);
     state.game = new SS.Game({ mode: 'local', players: players, countdown: 3.2, onEvent: handleGameEvent });
     state.game.onEvent = handleGameEvent;
-    state.renderer.resize();
     go('battle');
+    state.renderer.resize();
+    scheduleBattleResize();
     SS.Audio.startBgm('battle');
     updateBattleNet(performance.now());
     const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.remove('hidden');
@@ -375,8 +387,9 @@
     state.guestInput = Object.assign({}, EMPTY_INPUT);
     state.game = new SS.Game({ mode: pov === 0 ? 'online-host' : 'online-guest', players: fixed, countdown: 3.2, onEvent: handleGameEvent });
     state.game.onEvent = handleGameEvent;
-    state.renderer.resize();
     go('battle');
+    state.renderer.resize();
+    scheduleBattleResize();
     SS.Audio.startBgm('battle');
     updateBattleNet(performance.now());
     const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.add('hidden');
@@ -457,7 +470,13 @@
   function tickCpu() {
     const g = state.game;
     const a = state.input.getState();
-    const b = state.ai.think(g.fighters[1], g.fighters[0], g);
+    let b;
+    try {
+      b = state.ai.think(g.fighters[1], g.fighters[0], g);
+    } catch (e) {
+      reportRuntimeError(e, 'CPU思考');
+      b = Object.assign({}, EMPTY_INPUT);
+    }
     const ev = g.step([a, b]);
     g.handleEvents(ev);
   }
@@ -706,11 +725,31 @@
       if (doc.hidden && state.screen === 'battle' && state.mode === 'cpu' && !state.paused && state.game && state.game.phase !== 'over') {
         togglePause(true);
       }
+      if (!doc.hidden) {
+        if (state.renderer) state.renderer.resize();
+        resizeBackdrop();
+        lastRaf = 0;
+      }
     });
     root.addEventListener('resize', function () {
       if (state.renderer) state.renderer.resize();
       resizeBackdrop();
     });
+    root.addEventListener('orientationchange', function () {
+      setTimeout(function () {
+        if (state.renderer) state.renderer.resize();
+        resizeBackdrop();
+      }, 250);
+    });
+    // レイアウト変化（画面回転・全画面切替など）にも追従する
+    if (root.ResizeObserver && $('screen-battle')) {
+      try {
+        const ro = new ResizeObserver(function () {
+          if (state.screen === 'battle' && state.renderer) state.renderer.resize();
+        });
+        ro.observe($('screen-battle'));
+      } catch (e) {}
+    }
   }
 
   function doJoinRoom() {
@@ -796,6 +835,7 @@
     const c = $('backdrop');
     if (!c) return;
     const ctx = c._ctx || (c._ctx = c.getContext('2d'));
+    if (!ctx) return;
     const w = bgInfo.w, h = bgInfo.h, dpr = bgInfo.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -831,40 +871,81 @@
     }
   }
 
+  let lastIdleDraw = 0;
   function drawFrame(now) {
     const t = now / 1000;
-    if ((state.screen === 'battle' && state.game) || (state.screen === 'result' && state.game)) {
+    if (state.screen === 'battle' && state.game) {
       state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
       updateBattleNet(now);
-    } else {
-      drawBackdrop(t);
+      return;
     }
+    // リザルトは背景を固定し、勝者プレビューだけ更新する
+    if (state.screen === 'result') {
+      if (now - lastIdleDraw < 30) return;
+      lastIdleDraw = now;
+      if (state.result) {
+        const rp = $('result-preview');
+        if (rp) SS.UI.drawResultPreview(rp, rp._charId || state.selectedChar, t);
+      }
+      return;
+    }
+    // ホームなどの装飾描画は 30fps に抑えて負荷を下げる
+    if (now - lastIdleDraw < 30) return;
+    lastIdleDraw = now;
+    drawBackdrop(t);
 
     if (state.screen === 'home') {
       SS.UI.drawHero($('hero-art'), t);
     } else if (state.screen === 'select') {
       SS.UI.drawSelectPreview($('select-preview'), state.selectedChar, t);
-    } else if (state.screen === 'result' && state.result) {
-      const rp = $('result-preview');
-      if (rp) SS.UI.drawResultPreview(rp, rp._charId || state.selectedChar, t);
+    }
+  }
+
+  function reportRuntimeError(err, where) {
+    try {
+      const msg = (err && err.message) ? err.message : String(err);
+      const key = where + '|' + msg;
+      if (key === lastErrorKey) return;
+      lastErrorKey = key;
+      if (root.console && console.error) console.error('[SS]', where, err);
+      if (root.__ssShowError) root.__ssShowError(where + 'でエラー: ' + msg + (err && err.stack ? '\n' + String(err.stack).split('\n')[1] : ''));
+    } catch (e) {}
+  }
+
+  // 描画が重い端末では自動的に内部解像度を下げる
+  function adaptQuality(t0) {
+    if (!state.renderer || !t0 || !root.performance) return;
+    const ms = performance.now() - t0;
+    frameMsEma = frameMsEma * 0.92 + ms * 0.08;
+    qualityTimer += ms;
+    if (qualityTimer < 2500) return;
+    qualityTimer = 0;
+    if (frameMsEma > 26 && state.screen === 'battle' && state.renderer.canDowngrade()) {
+      state.renderer.downgrade();
+      if (!qualityNotified) {
+        qualityNotified = true;
+        SS.UI.toast('描画負荷を下げました（自動調整）', 'info');
+      }
     }
   }
 
   function frame(now) {
     root.requestAnimationFrame(frame);
     lastRaf = now;
-    simulate(now, false);
-    drawFrame(now);
+    try { simulate(now, false); } catch (e) { reportRuntimeError(e, 'ゲーム更新'); }
+    const t0 = root.performance ? performance.now() : 0;
+    try { drawFrame(now); } catch (e) { reportRuntimeError(e, '描画'); }
+    adaptQuality(t0);
   }
 
   // 背景タブ等で requestAnimationFrame が止まっても、
   // オンライン対戦（特にホスト）が進行できるようにする補助タイマー
   function watchdog() {
     const now = performance.now();
-    if (now - lastRaf < 120) return;
+    if (now - lastRaf < 300) return;
     if (state.screen !== 'battle' || !state.game || state.paused) return;
-    simulate(now, true);
-    drawFrame(now);
+    try { simulate(now, true); } catch (e) { reportRuntimeError(e, 'ゲーム更新'); }
+    try { drawFrame(now); } catch (e) { reportRuntimeError(e, '描画'); }
   }
 
   /* =========================================================
@@ -883,7 +964,34 @@
   /* =========================================================
    *  初期化
    * ========================================================= */
+  // 古いキャッシュが混ざったり、スクリプトの読み込みに失敗したりすると
+  // 「キャラが表示されない／画面が真っ暗」になるため、起動時に依存を確認する。
+  function checkDependencies() {
+    const missing = [];
+    if (!SS.CHARACTERS || !SS.CHARACTERS.length) missing.push('characters.js');
+    if (!SS.Game) missing.push('game.js');
+    if (!SS.AI) missing.push('ai.js');
+    if (!SS.InputManager) missing.push('input.js');
+    if (!SS.Audio) missing.push('audio.js');
+    if (!SS.Sprites || !SS.Sprites.drawFighter || !SS.Sprites.drawBackground) missing.push('sprites.js');
+    if (!SS.Sprites || !SS.Sprites.drawStage || !SS.Sprites.drawPreview) missing.push('sprites3.js');
+    if (!SS.Renderer) missing.push('render.js');
+    if (!SS.Net) missing.push('net.js');
+    if (!SS.UI || !SS.UI.drawHero || !SS.UI.drawSelectPreview) missing.push('ui.js');
+    if (!SS.CHAR_BY_ID) missing.push('キャラクターデータ');
+    if (missing.length) {
+      const msg = 'スクリプトを読み込めませんでした: ' + missing.join(', ') +
+        '\nCtrl + F5（Mac は Cmd + Shift + R）でスーパーリロードしてください。';
+      if (root.console && console.error) console.error('[SS]', msg);
+      if (root.__ssShowError) root.__ssShowError(msg);
+      return false;
+    }
+    return true;
+  }
+
   function boot() {
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261216f');
+    if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
     state.muted = !!SS.Audio.muted;
