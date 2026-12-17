@@ -14,6 +14,12 @@
   const BLAST = { l: -380, r: 1660, t: -340, b: 1290 };
   // 奈落（ステージより下）では上昇気流で落下がゆるやかになり、復帰の猶予が増える
   const ABYSS = { liftY: 18, gravityScale: 0.72, maxFall: 600 };
+  // 落下速度の調整（上昇中はそのまま、下降時だけゆるやかに）
+  const FALL = { gravityScale: 0.86, speedScale: 0.84, hitstunGravityScale: 0.92, hitstunSpeedScale: 0.9 };
+  // ふっとび角度を上方向へ補正（スパイクなど下向きの技はそのまま）
+  const KNOCKBACK = { angleLift: 10, angleMax: 84 };
+  // 全攻撃共通のダメージ・ひるみ調整
+  const COMBAT = { damageScale: 0.75, hitstunScale: 0.6 };
   // 操作感の調整値
   const MOVE = {
     groundMul: 1.12,      // 地上移動速度
@@ -244,7 +250,10 @@
         f.stateT += dt;
         f.hitstun -= dt;
         if (!f.grounded) {
-          f.vy = Math.min(f.vy + st.gravity * dt, st.fallSpeed + 620);
+          const falling = f.vy > 0;
+          const hsGrav = st.gravity * (falling ? FALL.hitstunGravityScale : 1);
+          const hsCap = (st.fallSpeed + 620) * (falling ? FALL.hitstunSpeedScale : 1);
+          f.vy = Math.min(f.vy + hsGrav * dt, hsCap);
           const drag = 150 * dt;
           if (Math.abs(f.vx) <= drag) f.vx = 0; else f.vx -= sign(f.vx) * drag;
           this.integrate(f, dt);
@@ -282,7 +291,10 @@
           f.y = STAGE.y;
           this.checkSlipOff(f);
         } else {
-          f.vy = Math.min(f.vy + st.gravity * dt, st.fallSpeed + 620);
+          const falling = f.vy > 0;
+          const landGrav = st.gravity * (falling ? FALL.gravityScale : 1);
+          const landCap = (st.fallSpeed + 620) * (falling ? FALL.speedScale : 1);
+          f.vy = Math.min(f.vy + landGrav * dt, landCap);
           if (inp.dir !== 0) f.vx = approach(f.vx, inp.dir * st.airSpeed, 1400 * dt);
           this.integrate(f, dt);
         }
@@ -397,9 +409,11 @@
         if (f.vy < 0 && !inp.jump) f.vy += st.gravity * MOVE.jumpCut * dt;
         // 奈落では上昇気流でゆっくり落ちる（急降下中は除く）
         const abyss = !f.fastFall && f.y > STAGE.y + ABYSS.liftY;
-        const grav = st.gravity * (abyss ? ABYSS.gravityScale : 1);
-        const maxFall = f.fastFall ? MOVE.fastFall
-          : (abyss ? Math.min(st.fallSpeed, ABYSS.maxFall) : st.fallSpeed);
+        const falling = f.vy > 0;
+        const grav = st.gravity * (falling ? FALL.gravityScale : 1) * (abyss ? ABYSS.gravityScale : 1);
+        const baseMax = st.fallSpeed * (falling ? FALL.speedScale : 1);
+        const maxFall = f.fastFall ? MOVE.fastFall * FALL.speedScale
+          : (abyss ? Math.min(baseMax, ABYSS.maxFall) : baseMax);
         f.vy = Math.min(f.vy + grav * dt, maxFall);
         this.integrate(f, dt);
       }
@@ -523,9 +537,11 @@
         let gs = move.gravity != null ? move.gravity : 1;
         if (move.rise && t < move.rise.until) gs = move.rise.scale;
         const inAbyss = f.y > STAGE.y + ABYSS.liftY;
-        const grav = st.gravity * gs * (inAbyss ? ABYSS.gravityScale : 1);
+        const falling = f.vy > 0;
+        const grav = st.gravity * gs * (falling ? FALL.gravityScale : 1) * (inAbyss ? ABYSS.gravityScale : 1);
         // 急降下中は最高速度を緩める
-        const maxFall = move.gravity != null && move.gravity > 1 ? st.fallSpeed * 1.25 + 380 : st.fallSpeed + 620;
+        const baseCap = move.gravity != null && move.gravity > 1 ? st.fallSpeed * 1.25 + 380 : st.fallSpeed + 620;
+        const maxFall = baseCap * (falling ? FALL.speedScale : 1);
         f.vy = Math.min(f.vy + grav * dt, maxFall);
         // 空中制御
         const drift = move.drift != null ? move.drift : 0.5;
@@ -676,7 +692,7 @@
 
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
-      const dmg = hit.damage || 0;
+      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale);
       const dirSign = meta.dirSign || 1;
 
       // スーパーアーマー判定
@@ -715,14 +731,16 @@
       const weightFactor = 100 / victim.char.stats.weight;
       let kb = (hit.bkb + victim.percent * hit.kbg) * weightFactor;
       kb = Math.max(150, kb);
-      const rad = (hit.angle || 0) * Math.PI / 180;
+      let ang = hit.angle || 0;
+      if (ang >= 0) ang = Math.min(KNOCKBACK.angleMax, ang + KNOCKBACK.angleLift);
+      const rad = ang * Math.PI / 180;
       const dirX = dirSign;
       victim.vx = dirX * Math.cos(rad) * kb;
       victim.vy = -Math.sin(rad) * kb;
       victim.grounded = false;
       victim.state = 'hitstun'; victim.stateT = 0;
       victim.moveKey = null; victim.move = null; victim.hitGroups = {};
-      victim.hitstun = clamp(0.11 + kb * 0.00095, 0.2, 1.9);
+      victim.hitstun = clamp(0.11 + kb * 0.00095, 0.2, 1.9) * COMBAT.hitstunScale;
       victim.comboTimer = victim.hitstun + 0.26;
       victim.landLag = 0;
 
