@@ -350,14 +350,20 @@
     setTimeout(again, 500);
   }
 
+  function pickCpuChar(myChar, avoidChar) {
+    let pool = CHAR_IDS.filter(function (c) { return c !== myChar && c !== avoidChar; });
+    if (!pool.length) pool = CHAR_IDS.filter(function (c) { return c !== myChar; });
+    if (!pool.length) pool = CHAR_IDS.slice();
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function startCpuMatch(cpuCharId) {
     resetMatchState();
     state.mode = 'cpu'; state.pov = 0;
     const myChar = state.selectedChar;
     let cpuChar = cpuCharId;
     if (!cpuChar || CHAR_IDS.indexOf(cpuChar) < 0) {
-      const others = CHAR_IDS.filter(function (c) { return c !== myChar; });
-      cpuChar = others[Math.floor(Math.random() * others.length)];
+      cpuChar = pickCpuChar(myChar, state.lastCpuChar);
     }
     state.lastCpuChar = cpuChar;
     const players = [
@@ -795,7 +801,7 @@
       }
     } else {
       SS.Audio.sfx('go');
-      startCpuMatch(state.lastCpuChar);
+      startCpuMatch(); // 再戦ごとにCPUキャラをランダムで変更（直前のキャラは避ける）
     }
   }
 
@@ -998,7 +1004,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217f');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217g');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

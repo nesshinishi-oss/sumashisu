@@ -20,6 +20,21 @@
   const KNOCKBACK = { angleLift: 10, angleMax: 84 };
   // 全攻撃共通のダメージ・ひるみ調整
   const COMBAT = { damageScale: 0.75, hitstunScale: 0.6 };
+  // 技の系統ごとの補正（dmg: ダメージ倍率 / kb: ふっとばし倍率）
+  const ATTACK_TUNING = {
+    normal: { dmg: 1, kb: 1 },
+    weak: { dmg: 0.8, kb: 0.88 },      // 地上の中立攻撃・前攻撃を弱体化
+    dash: { dmg: 1, kb: 1 },           // ダッシュ攻撃は弱体化しない
+    air: { dmg: 1.5, kb: 1.05 },       // 空中攻撃を強化
+    recovery: { dmg: 0.55, kb: 0.55 }  // 復帰技のダメージ・ふっとばしを低減
+  };
+  function attackTagOf(ctx, dashAttack) {
+    if (ctx === 'l') return 'recovery';
+    if (ctx && ctx.indexOf('_air') >= 0) return 'air';
+    if (dashAttack) return 'dash';
+    if (ctx === 'j_ground' || ctx === 'j_ground_forward') return 'weak';
+    return 'normal';
+  }
   // 操作感の調整値
   const MOVE = {
     groundMul: 1.12,      // 地上移動速度
@@ -444,14 +459,15 @@
       }
       const move = f.char.moves[ctx];
       if (!move) return false;
-      this.startAttack(f, ctx, move, dir, inp);
+      this.startAttack(f, ctx, move, dir, inp, dashAttack);
       if (dashAttack) f.vx = f.facing * f.char.stats.runSpeed * MOVE.groundMul * 0.7;
       return true;
     }
 
-    startAttack(f, ctx, move, dir, inp) {
+    startAttack(f, ctx, move, dir, inp, dashAttack) {
       f.state = 'attack'; f.stateT = 0;
       f.moveKey = ctx; f.move = move;
+      f.attackTag = attackTagOf(ctx, dashAttack);
       f.moveDir = dir !== 0 ? dir : f.facing;
       f.moveEvIdx = 0; f.moveVelIdx = 0;
       f.hitGroups = {};
@@ -678,6 +694,7 @@
           cy: a.y + hb.y,
           w: hb.w, h: hb.h,
           damage: hb.damage, angle: hb.angle, bkb: hb.bkb, kbg: hb.kbg,
+          tag: a.attackTag || 'normal',
           dir: hb.dir != null ? hb.dir : 1, effect: hb.effect || 'slash'
         });
       }
@@ -692,7 +709,8 @@
 
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
-      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale);
+      const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
+      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg);
       const dirSign = meta.dirSign || 1;
 
       // スーパーアーマー判定
@@ -729,7 +747,7 @@
       }
 
       const weightFactor = 100 / victim.char.stats.weight;
-      let kb = (hit.bkb + victim.percent * hit.kbg) * weightFactor;
+      let kb = ((hit.bkb + victim.percent * hit.kbg) * weightFactor) * tune.kb;
       kb = Math.max(150, kb);
       let ang = hit.angle || 0;
       if (ang >= 0) ang = Math.min(KNOCKBACK.angleMax, ang + KNOCKBACK.angleLift);
@@ -771,6 +789,7 @@
         w: spec.w || 32, h: spec.h || 32,
         damage: spec.damage || 5, angle: spec.angle != null ? spec.angle : 40,
         bkb: spec.bkb || 290, kbg: spec.kbg || 3.2,
+        tag: owner.attackTag || 'normal',
         life: spec.life || 1.0, t: 0, gravity: spec.gravity || 0,
         wobble: spec.wobble || 0, dirSign: dirSign,
         hitSet: {}, pierce: !!spec.pierce, hitAll: !!spec.hitAll,
