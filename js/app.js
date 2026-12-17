@@ -8,7 +8,7 @@
   const doc = root.document;
   const TICK = 1 / 60;
   const EMPTY_INPUT = { left: false, right: false, jump: false, jumpP: false, down: false, j: false, jP: false, k: false, kP: false, l: false, lP: false };
-  const CHAR_IDS = ['akane', 'mint', 'sora', 'garnet'];
+  const CHAR_IDS = (SS.CHARACTERS || []).map(function (c) { return c.id; });
 
   const state = {
     screen: 'home',
@@ -901,9 +901,7 @@
     lastIdleDraw = now;
     drawBackdrop(t);
 
-    if (state.screen === 'home') {
-      SS.UI.drawHero($('hero-art'), t);
-    } else if (state.screen === 'select') {
+    if (state.screen === 'select') {
       SS.UI.drawSelectPreview($('select-preview'), state.selectedChar, t);
     }
   }
@@ -991,7 +989,7 @@
     if (!SS.Sprites || !SS.Sprites.drawStage || !SS.Sprites.drawPreview) missing.push('sprites3.js');
     if (!SS.Renderer) missing.push('render.js');
     if (!SS.Net) missing.push('net.js');
-    if (!SS.UI || !SS.UI.drawHero || !SS.UI.drawSelectPreview) missing.push('ui.js');
+    if (!SS.UI || !SS.UI.drawSelectPreview) missing.push('ui.js');
     if (!SS.CHAR_BY_ID) missing.push('キャラクターデータ');
     if (missing.length) {
       const msg = 'スクリプトを読み込めませんでした: ' + missing.join(', ') +
@@ -1004,7 +1002,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217h');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217i');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

@@ -9,15 +9,47 @@
 
   const LEVEL_WORDS = ['', 'とってもやさしい', 'やさしい', 'ちょっとやさしい', 'ふつうよりやさしい', 'ふつう', 'ちょっとつよい', 'つよい', 'とてもつよい', 'さいきょう'];
   const LEVEL_SHORT = ['', 'やさしい', 'やさしい', 'ふつう', 'ふつう', 'ふつう', 'つよい', 'つよい', 'つよい', 'さいきょう'];
-  const RATINGS = { akane: [4, 4, 5], mint: [5, 3, 5], sora: [5, 5, 4], garnet: [5, 4, 4] };
+  const RATINGS = {
+    akane: [4, 4, 5], mint: [5, 3, 5], sora: [5, 5, 4], garnet: [5, 4, 4],
+    yuki: [4, 4, 4], raika: [4, 5, 4], marin: [4, 4, 4], kanade: [4, 4, 3],
+    lumina: [3, 5, 4], nox: [5, 4, 3], flora: [3, 5, 3], archer: [3, 5, 2],
+    lin: [5, 4, 3], prima: [4, 4, 3], chrono: [3, 5, 3], noa: [2, 5, 3],
+    titania: [1, 5, 4], giselle: [3, 4, 3], kagura: [3, 4, 4], mira: [4, 3, 2]
+  };
   const HERO_CYCLES = {
     akane: ['idle', 'slash', 'cast', 'rise'],
     mint: ['idle', 'run', 'spin', 'rise'],
     sora: ['idle', 'cast', 'burst', 'rise'],
-    garnet: ['idle', 'slam', 'dash', 'rise']
+    garnet: ['idle', 'slam', 'dash', 'rise'],
+    yuki: ['idle', 'slash', 'cast', 'rise'],
+    raika: ['idle', 'thrust', 'cast', 'rise'],
+    marin: ['idle', 'slash', 'spin', 'rise'],
+    kanade: ['idle', 'cast', 'burst', 'rise'],
+    lumina: ['idle', 'slash', 'thrust', 'rise'],
+    nox: ['idle', 'slash', 'thrust', 'rise'],
+    flora: ['idle', 'slash', 'spin', 'rise'],
+    archer: ['idle', 'cast', 'thrust', 'rise'],
+    lin: ['idle', 'thrust', 'burst', 'rise'],
+    prima: ['idle', 'spin', 'slash', 'rise'],
+    chrono: ['idle', 'cast', 'burst', 'rise'],
+    noa: ['idle', 'slam', 'spin', 'rise'],
+    titania: ['idle', 'slam', 'slash', 'rise'],
+    giselle: ['idle', 'cast', 'slash', 'rise'],
+    kagura: ['idle', 'spin', 'thrust', 'rise'],
+    mira: ['idle', 'cast', 'spin', 'rise']
   };
-  const THEME_LABEL = { fire: '炎', wind: '風', star: '星', earth: '大地', rock: '大地' };
-  const THEME_COLOR = { fire: '#ff7a45', wind: '#2fe0a3', star: '#b6a6ff', earth: '#ffbe55', rock: '#ffbe55' };
+  const THEME_LABEL = {
+    fire: '炎', wind: '風', star: '星', earth: '大地', rock: '大地',
+    ice: '氷', thunder: '雷', water: '水', sound: '音', light: '光',
+    shadow: '影', flower: '花', moon: '月', chi: '気', dance: '舞',
+    time: '時', gravity: '重力', steel: '鋼', poison: '毒', rain: '雨', puppet: '絡繰'
+  };
+  const THEME_COLOR = {
+    fire: '#ff7a45', wind: '#2fe0a3', star: '#b6a6ff', earth: '#ffbe55', rock: '#ffbe55',
+    ice: '#8ff2ff', thunder: '#ffe066', water: '#6fd6ff', sound: '#e3b3ff', light: '#ffe9a0',
+    shadow: '#9a8cff', flower: '#ff9cc4', moon: '#cfe2ff', chi: '#ffb05c', dance: '#ff6f96',
+    time: '#ffe08a', gravity: '#b3a2ff', steel: '#d6e2f5', poison: '#a6f06a', rain: '#7fa8ff', puppet: '#ffa0cf'
+  };
 
   UI.LEVEL_WORDS = LEVEL_WORDS;
   UI.LEVEL_SHORT = LEVEL_SHORT;
@@ -304,108 +336,6 @@
   UI.drawResultPreview = function (canvas, charId, t) {
     if (!canvas) return;
     SS.Sprites.drawPreview(canvas, charId, { t: t, cycle: ['idle', 'idle', 'slash', 'idle', 'cast'], sparkle: true, phase: 0.5, expr: 'grin' });
-  };
-
-  /* ---------------------------------------------------------
-   *  ヒーローアート（4ファイター）
-   * --------------------------------------------------------- */
-  function cyclePose(t, cycle, phase) {
-    const seg = 1.9;
-    const tt = (t + phase) % (seg * cycle.length);
-    const idx = Math.floor(tt / seg);
-    const lt = tt % seg;
-    let pose = cycle[idx];
-    if (pose === 'idle') return { pose: 'idle', p: 1 };
-    if (pose === 'run') return { pose: 'run', p: 1 };
-    const p = Math.min(1, lt / 0.62);
-    if (lt > 1.15) pose = 'idle';
-    return { pose: pose, p: p };
-  }
-
-  UI.drawHero = function (canvas, t) {
-    if (!canvas) return;
-    const ctx = canvas._ctx || (canvas._ctx = canvas.getContext('2d'));
-    const dpr = Math.min(2, root.devicePixelRatio || 1);
-    const cw = canvas.clientWidth || 560, ch = canvas.clientHeight || 420;
-    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-      canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cw, ch);
-    const sx = cw / 560, sy = ch / 420;
-    ctx.save();
-    ctx.scale(sx, sy);
-
-    // オーラの輪
-    const cx = 280, cy = 220;
-    const rg = ctx.createRadialGradient(cx, cy, 20, cx, cy, 260);
-    rg.addColorStop(0, 'rgba(255,140,190,0.30)'); rg.addColorStop(0.45, 'rgba(140,110,255,0.18)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, 260, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, 190 + Math.sin(t * 0.8) * 6, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([6, 14]);
-    ctx.strokeStyle = 'rgba(255,225,150,0.28)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 218, t * 0.15, t * 0.15 + Math.PI * 1.5); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 浮遊する星
-    for (let i = 0; i < 14; i++) {
-      const a = t * 0.25 + i * 0.95;
-      const r = 150 + (i % 4) * 30 + Math.sin(t * 0.9 + i) * 8;
-      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a * 1.15) * r * 0.62;
-      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.7));
-      const colStars = ['#ffe36e', '#ff9ec4', '#9df3ff', '#c9b6ff'];
-      ctx.save();
-      ctx.globalAlpha = tw;
-      ctx.fillStyle = colStars[i % 4];
-      ctx.shadowColor = colStars[i % 4]; ctx.shadowBlur = 10;
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const rr2 = k % 2 === 0 ? 6 : 2.4;
-        const ang = a + k * Math.PI / 4;
-        const qx = px + Math.cos(ang) * rr2, qy = py + Math.sin(ang) * rr2;
-        if (k === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
-      }
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-
-    // 足元のステージ
-    const gy = 356;
-    const sg = ctx.createLinearGradient(0, gy - 14, 0, gy + 50);
-    sg.addColorStop(0, 'rgba(190,150,255,0.55)'); sg.addColorStop(0.5, 'rgba(90,60,190,0.5)'); sg.addColorStop(1, 'rgba(40,20,110,0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(22, gy - 6); ctx.lineTo(538, gy - 6); ctx.lineTo(480, gy + 42); ctx.lineTo(280, gy + 68); ctx.lineTo(80, gy + 42);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(190,240,255,0.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-    ctx.shadowColor = '#9df3ff'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.moveTo(26, gy - 6); ctx.lineTo(534, gy - 6); ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // 4ファイター
-    const members = [
-      { id: 'akane', x: 118, y: gy, s: 1.30, f: 1, phase: 0.0 },
-      { id: 'mint', x: 242, y: gy + 2, s: 1.06, f: 1, phase: 3.1 },
-      { id: 'sora', x: 366, y: gy, s: 1.08, f: -1, phase: 5.4 },
-      { id: 'garnet', x: 474, y: gy, s: 1.24, f: -1, phase: 7.9 }
-    ];
-    // 影
-    members.forEach(function (m) {
-      ctx.fillStyle = 'rgba(10,4,32,0.35)';
-      ctx.beginPath(); ctx.ellipse(m.x, m.y + 2, 34 * m.s / 1.2, 8, 0, 0, Math.PI * 2); ctx.fill();
-    });
-    members.forEach(function (m) {
-      const cp = cyclePose(t, HERO_CYCLES[m.id], m.phase);
-      // キャラごとの後光
-      const c = SS.CHAR_BY_ID[m.id];
-      const g2 = ctx.createRadialGradient(m.x, m.y - 58 * m.s, 4, m.x, m.y - 58 * m.s, 86 * m.s);
-      g2.addColorStop(0, SS.Sprites.hexA(c.colors.glow, 0.22)); g2.addColorStop(1, SS.Sprites.hexA(c.colors.glow, 0));
-      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(m.x, m.y - 58 * m.s, 86 * m.s, 0, Math.PI * 2); ctx.fill();
-      const bob = cp.pose === 'idle' ? Math.sin(t * 2.6 + m.phase) * 1.5 : 0;
-      SS.Sprites.drawFighter(ctx, m.id, { x: m.x, y: m.y + bob, facing: m.f, scale: m.s, pose: cp.pose, p: cp.p, t: t + m.phase });
-    });
-    ctx.restore();
   };
 
   /* ---------------------------------------------------------

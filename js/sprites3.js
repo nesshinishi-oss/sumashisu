@@ -72,7 +72,23 @@
     akane: ['idle', 'slash', 'cast', 'rise'],
     mint: ['idle', 'run', 'spin', 'rise'],
     sora: ['idle', 'cast', 'burst', 'rise'],
-    garnet: ['idle', 'slam', 'dash', 'rise']
+    garnet: ['idle', 'slam', 'dash', 'rise'],
+    yuki: ['idle', 'slash', 'cast', 'rise'],
+    raika: ['idle', 'thrust', 'cast', 'rise'],
+    marin: ['idle', 'slash', 'spin', 'rise'],
+    kanade: ['idle', 'cast', 'burst', 'rise'],
+    lumina: ['idle', 'slash', 'thrust', 'rise'],
+    nox: ['idle', 'slash', 'thrust', 'rise'],
+    flora: ['idle', 'slash', 'spin', 'rise'],
+    archer: ['idle', 'cast', 'thrust', 'rise'],
+    lin: ['idle', 'thrust', 'burst', 'rise'],
+    prima: ['idle', 'spin', 'slash', 'rise'],
+    chrono: ['idle', 'cast', 'burst', 'rise'],
+    noa: ['idle', 'slam', 'spin', 'rise'],
+    titania: ['idle', 'slam', 'slash', 'rise'],
+    giselle: ['idle', 'cast', 'slash', 'rise'],
+    kagura: ['idle', 'spin', 'thrust', 'rise'],
+    mira: ['idle', 'cast', 'spin', 'rise']
   };
 
   SP.drawPreview = function (canvas, charId, opt) {
