@@ -205,13 +205,24 @@
     if (rootEl) { rootEl.style.setProperty('--c', char.colors.main); rootEl.style.setProperty('--c2', char.colors.glow); }
   };
 
-  // 選択中のキャラクターは静止画で 1 回だけ描く（毎フレーム描画しない）
-  UI.drawSelectPreview = function (canvas, charId) {
-    if (!canvas) return;
-    SS.Sprites.drawPreview(canvas, charId, {
+  // 選択中のキャラクターは 1 枚の静止画像（<img>）として表示する
+  UI.drawSelectPreview = function (el, charId) {
+    if (!el) return;
+    const SP = SS.Sprites;
+    const opt = {
       t: 0.42, cycle: HERO_CYCLES[charId] || ['idle', 'slash', 'cast', 'rise'],
       sparkle: true, phase: 0
-    });
+    };
+    if (SP.previewDataURL) {
+      const w = Math.min(360, Math.round(el.clientWidth || 270));
+      const h = Math.round(el.clientHeight || 270);
+      const url = SP.previewDataURL(charId, Object.assign({
+        w: w, h: h
+      }, opt));
+      if (url) { el.src = url; el._charId = charId; }
+      return;
+    }
+    SP.drawPreview(el, charId, opt);
   };
 
   /* ---------------------------------------------------------
@@ -361,12 +372,19 @@
     }
   };
 
-  // リザルトの勝者キャラクターも静止画で 1 回だけ描く
-  UI.drawResultPreview = function (canvas, charId) {
-    if (!canvas) return;
-    SS.Sprites.drawPreview(canvas, charId, {
-      t: 0.42, cycle: ['idle'], sparkle: true, phase: 0, expr: 'grin'
-    });
+  // リザルトの勝者キャラクターも 1 枚の静止画像（<img>）として表示する
+  UI.drawResultPreview = function (el, charId) {
+    if (!el) return;
+    const SP = SS.Sprites;
+    const opt = { t: 0.42, cycle: ['idle'], sparkle: true, phase: 0, expr: 'grin' };
+    if (SP.previewDataURL) {
+      const w = Math.round(el.clientWidth || 200);
+      const h = Math.round(el.clientHeight || 220);
+      const url = SP.previewDataURL(charId, Object.assign({ w: w, h: h }, opt));
+      if (url) { el.src = url; el._charId = charId; }
+      return;
+    }
+    SP.drawPreview(el, charId, opt);
   };
 
   /* ---------------------------------------------------------

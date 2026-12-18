@@ -36,6 +36,7 @@
   };
 
   let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
+  let backdropDirty = true;
   let frameMsEma = 16, qualityTimer = 0, qualityNotified = false, lastErrorKey = '';
   let rafEma = 16.7, lastFrameAt = 0;
 
@@ -94,6 +95,7 @@
   function go(name) {
     if (!SCREEN_IDS[name]) return;
     state.screen = name;
+    backdropDirty = true;
     Object.keys(SCREEN_IDS).forEach(function (k) {
       const el = $(SCREEN_IDS[k]);
       if (!el) return;
@@ -862,6 +864,7 @@
     const w = root.innerWidth || 1280, h = root.innerHeight || 720;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     bgInfo = { w: w, h: h, dpr: dpr };
+    backdropDirty = true;
   }
   function drawBackdrop(t) {
     const c = $('backdrop');
@@ -903,7 +906,6 @@
     }
   }
 
-  let lastIdleDraw = 0;
   function drawFrame(now) {
     const t = now / 1000;
     if (state.screen === 'battle' && state.game) {
@@ -913,10 +915,10 @@
     }
     // リザルトは背景・プレビューとも静止画のまま（再描画しない）
     if (state.screen === 'result') return;
-    // ホームなどの装飾描画は 30fps に抑えて負荷を下げる
-    if (now - lastIdleDraw < 30) return;
-    lastIdleDraw = now;
-    drawBackdrop(t);
+    // ホーム・選択などの背景も、画面遷移やリサイズのときだけ 1 回描く
+    if (!backdropDirty) return;
+    backdropDirty = false;
+    drawBackdrop(0.8);
   }
 
   function reportRuntimeError(err, where) {
@@ -1015,7 +1017,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217j');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217k');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

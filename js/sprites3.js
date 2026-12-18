@@ -94,8 +94,8 @@
   SP.drawPreview = function (canvas, charId, opt) {
     opt = opt || {};
     const ctx = canvas._ctx || (canvas._ctx = canvas.getContext('2d'));
-    const dpr = Math.min(2, root.devicePixelRatio || 1);
-    const cssW = canvas.clientWidth || 220, cssH = canvas.clientHeight || 260;
+    const dpr = opt.dpr || Math.min(2, root.devicePixelRatio || 1);
+    const cssW = opt.width || canvas.clientWidth || 220, cssH = opt.height || canvas.clientHeight || 260;
     if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
     }
@@ -492,8 +492,8 @@
   };
 
   /* ---------------------------------------------------------
-   *  DOM 内の .js-sprite キャンバスを静止画として描く
-   *  （メニュー画面ではアニメーションさせず、1 回だけ描画して負荷を抑える）
+   *  DOM 内の .js-sprite キャンバスを、1 枚の静止画像（<img>）に置き換える
+   *  （メニュー画面ではキャラクターを動かさず、描画負荷も抑える）
    * --------------------------------------------------------- */
   const STATIC_PREVIEW_T = 0.42;
 
@@ -508,9 +508,11 @@
       cv.getAttribute('data-sparkle') || '', w, h, dpr
     ].join('|');
     if (cv._staticKey === key) return;
+    cv._staticKey = key;
     const cycleAttr = cv.getAttribute('data-cycle');
     const cycle = cycleAttr ? cycleAttr.split(',') : (PREVIEW_POSES[charId] || ['idle', 'slash', 'cast', 'rise']);
-    SP.drawPreview(cv, charId, {
+    const opt = {
+      w: Math.round(w), h: Math.round(h), dpr: dpr,
       t: STATIC_PREVIEW_T,
       cycle: cycle,
       facing: cv.getAttribute('data-facing') === 'left' ? -1 : 1,
@@ -518,27 +520,83 @@
       baseY: cv.getAttribute('data-basey') ? parseFloat(cv.getAttribute('data-basey')) : null,
       sparkle: cv.getAttribute('data-sparkle') !== 'off',
       phase: 0
-    });
-    cv._staticKey = key;
+    };
+    // 画像化して <img> に差し替える（キャンバスは残さない）
+    const url = SP.previewDataURL(charId, opt);
+    if (url) {
+      const img = document.createElement('img');
+      img.className = cv.className;
+      img.setAttribute('src', url);
+      img.setAttribute('alt', (SS.CHAR_BY_ID[charId] && SS.CHAR_BY_ID[charId].name) || charId);
+      img.setAttribute('draggable', 'false');
+      img.setAttribute('decoding', 'async');
+      img._charId = charId;
+      if (cv.parentNode) cv.parentNode.replaceChild(img, cv);
+      return;
+    }
+    // 画像化できない環境では、その場で 1 回だけ描く
+    if (opt.scale == null) delete opt.scale;
+    if (opt.baseY == null) delete opt.baseY;
+    SP.drawPreview(cv, charId, opt);
   }
 
   SP.mountPreviews = function (container) {
     if (!container) return;
-    const dpr = Math.min(2, root.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, root.devicePixelRatio || 1);
     const list = container.querySelectorAll('canvas.js-sprite');
     for (let i = 0; i < list.length; i++) {
       const cv = list[i];
       if (cv.clientWidth && cv.clientHeight) {
         drawStaticPreview(cv, dpr);
       } else if (!cv._staticWait) {
-        // レイアウト確定前なら、次のフレームで 1 回だけ描く
+        // レイアウト確定前なら、次のフレームで 1 回だけ画像化する
         cv._staticWait = true;
         root.requestAnimationFrame(function () {
           cv._staticWait = false;
-          if (cv.isConnected && cv.clientWidth && cv.clientHeight) drawStaticPreview(cv, dpr);
+          if (cv.isConnected && cv.parentNode && cv.clientWidth && cv.clientHeight) {
+            drawStaticPreview(cv, dpr);
+          }
         });
       }
     }
+  };
+
+  /* ---------------------------------------------------------
+   *  キャラクターの静止画（1枚の画像）を生成する
+   *  メニュー・キャラ選択・リザルトでは毎フレーム描画せず、
+   *  ここで作った画像を <img> として表示する。
+   * --------------------------------------------------------- */
+  SP.previewDataURL = function (charId, opt) {
+    if (typeof document === 'undefined') return '';
+    opt = opt || {};
+    if (!SS.CHAR_BY_ID[charId]) return '';
+    const cssW = Math.max(32, Math.round(opt.width || opt.w || 220));
+    const cssH = Math.max(32, Math.round(opt.height || opt.h || 260));
+    const dpr = opt.dpr || Math.min(1.5, root.devicePixelRatio || 1);
+    const key = [
+      charId, cssW, cssH, dpr,
+      opt.t == null ? 0.42 : opt.t,
+      opt.cycle ? opt.cycle.join(',') : '',
+      opt.facing || 1,
+      opt.scale == null ? '' : opt.scale,
+      opt.baseY == null ? '' : opt.baseY,
+      opt.sparkle === false ? 0 : 1,
+      opt.expr || ''
+    ].join('|');
+    if (!SP._previewUrls) SP._previewUrls = {};
+    if (SP._previewUrls[key]) return SP._previewUrls[key];
+    let url = '';
+    try {
+      const c = document.createElement('canvas');
+      SP.drawPreview(c, charId, Object.assign({}, opt, {
+        width: cssW, height: cssH, dpr: dpr
+      }));
+      url = c.toDataURL('image/png');
+    } catch (e) {
+      url = '';
+    }
+    SP._previewUrls[key] = url;
+    return url;
   };
 
   SP.hexA = hexA;
