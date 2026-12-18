@@ -604,6 +604,10 @@
         const sp = move.spawns[f.moveSpIdx++];
         this.spawnProjectile(f, sp.proj);
       }
+      // 溜め中はその場で静止
+      if (move.charge && t < move.charge.t) {
+        f.vx = approach(f.vx, 0, 6000 * dt);
+      }
 
       if (f.grounded) {
         // 地上での踏ん張り
@@ -782,6 +786,7 @@
       const markMul = (victim.status && victim.status.mark > 0) ? 1.2 : 1;
       const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * markMul);
       const dirSign = meta.dirSign || 1;
+      const noLaunch = !!hit.noLaunch;
 
       // スーパーアーマー判定
       let armored = false;
@@ -818,17 +823,25 @@
 
       const weightFactor = 100 / victim.char.stats.weight;
       let kb = ((hit.bkb + victim.percent * hit.kbg) * weightFactor) * tune.kb;
-      kb = Math.max(150, kb);
+      if (noLaunch) kb = 0;
+      else kb = Math.max(150, kb);
       let ang = hit.angle || 0;
       if (ang >= 0) ang = Math.min(KNOCKBACK.angleMax, ang + KNOCKBACK.angleLift);
       const rad = ang * Math.PI / 180;
       const dirX = dirSign;
-      victim.vx = dirX * Math.cos(rad) * kb;
-      victim.vy = -Math.sin(rad) * kb;
-      victim.grounded = false;
+      if (noLaunch) {
+        // 吹っ飛ばしなし: その場で小さくひるむだけ
+        victim.vx = 0; victim.vy = 0;
+        if (victim.grounded) victim.y = STAGE.y;
+        victim.hitstun = clamp(0.11, 0.2, 1.9) * COMBAT.hitstunScale;
+      } else {
+        victim.vx = dirX * Math.cos(rad) * kb;
+        victim.vy = -Math.sin(rad) * kb;
+        victim.grounded = false;
+        victim.hitstun = clamp(0.11 + kb * 0.00095, 0.2, 1.9) * COMBAT.hitstunScale;
+      }
       victim.state = 'hitstun'; victim.stateT = 0;
       victim.moveKey = null; victim.move = null; victim.hitGroups = {}; victim.moveSpIdx = 0;
-      victim.hitstun = clamp(0.11 + kb * 0.00095, 0.2, 1.9) * COMBAT.hitstunScale;
       victim.comboTimer = victim.hitstun + 0.26;
       victim.landLag = 0;
 
@@ -886,14 +899,18 @@
       const kind = spec.kind || 'fireball';
       let y = owner.y + (spec.oy != null ? spec.oy : -46);
       if (kind === 'shockwave') y = STAGE.y - 4;
+      const w = spec.w || 32, h = spec.h || 32;
       const p = {
         id: this.nextProjId++, owner: owner.id, charId: owner.charId, kind: kind,
         x: owner.x + owner.facing * (spec.ox != null ? spec.ox : 40), y: y,
-        startX: owner.x, startY: y,
+        startX: owner.x, startY: y, baseY: y,
         vx: dirSign * Math.cos(vrad) * speed, vy: -Math.sin(vrad) * speed,
-        w: spec.w || 32, h: spec.h || 32,
-        damage: spec.damage || 5, angle: spec.angle != null ? spec.angle : 40,
-        bkb: spec.bkb || 290, kbg: spec.kbg || 3.2,
+        w: w, h: h, w0: w, h0: h, gs: 1,
+        damage: spec.damage != null ? spec.damage : 5,
+        angle: spec.angle != null ? spec.angle : 40,
+        bkb: spec.bkb != null ? spec.bkb : 290,
+        kbg: spec.kbg != null ? spec.kbg : 3.2,
+        noLaunch: !!spec.noLaunch,
         tag: owner.attackTag || 'normal',
         life: spec.life || 1.0, t: 0, gravity: spec.gravity || 0,
         wobble: spec.wobble || 0, dirSign: dirSign,
@@ -902,41 +919,128 @@
         pull: spec.pull || 0, pullRange: spec.pullRange || 240,
         rehit: spec.rehit || 0, lastRehit: 0,
         boomDelay: spec.boomDelay || 0.4, boomTime: spec.boomTime || 1.0,
-        reversed: false, dead: false, phase: Math.random() * 6.28,
-        baseY: y
+        boomDecel: spec.boomDecel || 420, returning: !!spec.returning,
+        waveAmp: spec.waveAmp || 0, waveFreq: spec.waveFreq || 8,
+        accel: spec.accel || 0, maxSpeed: spec.maxSpeed || 1400,
+        bounce: spec.bounce || 0, bounceDamp: spec.bounceDamp || 0.62,
+        growRate: spec.grow || 0,
+        split: spec.split || 0, splitKind: spec.splitKind || '',
+        splitSpread: spec.splitSpread != null ? spec.splitSpread : 0.55,
+        splitSpeed: spec.splitSpeed || 380, splitDone: false,
+        blinkInt: spec.blinkInt || 0, blinkDist: spec.blinkDist || 60, blinkCount: 0,
+        timeStopAt: spec.timeStopAt != null ? spec.timeStopAt : 0,
+        timeStopDur: spec.timeStopDur || 0,
+        linger: spec.linger || 0,
+        pulseAmp: spec.pulseAmp || 0, pulseFreq: spec.pulseFreq || 8,
+        erraticAmp: spec.erraticAmp || 0, erraticFreq: spec.erraticFreq || 8,
+        dropInt: spec.dropInt || 0, dropCount: spec.dropCount || 0, dropKind: spec.dropKind || 'raindrop',
+        dropDone: 0, nextDrop: spec.dropInt || 0,
+        reversed: false, dead: false, phase: Math.random() * 6.28
       };
       this.projectiles.push(p);
       this.emit({ type: 'projSpawn', c: owner.charId, kind: kind, x: p.x, y: p.y });
       return p;
     }
 
+    spawnChild(parent, spec) {
+      const w = spec.w || 20, h = spec.h || 20;
+      const p = {
+        id: this.nextProjId++, owner: parent.owner, charId: parent.charId,
+        kind: spec.kind || parent.kind,
+        x: spec.x, y: spec.y, baseY: spec.y, startX: parent.startX, startY: spec.y,
+        vx: spec.vx || 0, vy: spec.vy || 0,
+        w: w, h: h, w0: w, h0: h, gs: 1,
+        damage: spec.damage != null ? spec.damage : parent.damage,
+        angle: spec.angle != null ? spec.angle : parent.angle,
+        bkb: spec.bkb != null ? spec.bkb : parent.bkb,
+        kbg: spec.kbg != null ? spec.kbg : parent.kbg,
+        noLaunch: spec.noLaunch != null ? spec.noLaunch : parent.noLaunch,
+        tag: parent.tag, life: spec.life != null ? spec.life : 0.6, t: 0,
+        gravity: spec.gravity || 0, wobble: 0,
+        dirSign: spec.dirSign != null ? spec.dirSign : parent.dirSign,
+        hitSet: {}, pierce: !!spec.pierce, hitAll: false,
+        status: spec.status !== undefined ? spec.status : parent.status,
+        homing: spec.homing || 0, pull: 0, pullRange: 0,
+        rehit: spec.rehit || 0, lastRehit: 0,
+        boomDelay: 0.4, boomTime: 1.0, boomDecel: 420, returning: false,
+        waveAmp: spec.waveAmp || 0, waveFreq: spec.waveFreq || 8,
+        accel: 0, maxSpeed: 1400, bounce: 0, bounceDamp: 0.62, growRate: 0,
+        split: 0, splitDone: true, blinkInt: 0, blinkDist: 0, blinkCount: 0,
+        timeStopAt: 0, timeStopDur: 0, linger: 0,
+        pulseAmp: 0, pulseFreq: 8, erraticAmp: 0, erraticFreq: 8,
+        dropInt: 0, dropCount: 0, dropDone: 0, nextDrop: 0,
+        reversed: false, dead: false, phase: Math.random() * 6.28
+      };
+      this.projectiles.push(p);
+      return p;
+    }
+
+    spawnSplit(parent, x, y) {
+      const n = parent.split;
+      const kind = parent.splitKind || parent.kind;
+      const baseVx = parent.vx || parent.dirSign * 360;
+      const baseAng = Math.atan2(parent.vy || 0, baseVx);
+      const sp = parent.splitSpeed || 380;
+      for (let i = 0; i < n; i++) {
+        const off = n === 1 ? 0 : (i - (n - 1) / 2) * parent.splitSpread;
+        const ang = baseAng + off;
+        this.spawnChild(parent, {
+          kind: kind, x: x, y: y,
+          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
+          w: Math.max(14, parent.w * 0.52), h: Math.max(14, parent.h * 0.52),
+          damage: Math.max(1, Math.round(parent.damage * 0.5 * 100) / 100),
+          bkb: parent.bkb * 0.5, kbg: parent.kbg * 0.5,
+          angle: parent.angle, life: 0.42, status: parent.status
+        });
+      }
+      this.emit({ type: 'projSplit', c: parent.charId, kind: kind, x: x, y: y });
+    }
+
+    spawnDrop(parent) {
+      const kind = parent.dropKind || 'raindrop';
+      this.spawnChild(parent, {
+        kind: kind, x: parent.x, y: parent.y + 10,
+        vx: parent.vx * 0.15 + (Math.random() - 0.5) * 30,
+        vy: 240, w: 18, h: 26,
+        damage: Math.max(1, Math.round(parent.damage * 0.5 * 100) / 100),
+        bkb: parent.bkb * 0.5, kbg: parent.kbg * 0.5,
+        angle: 58, life: 0.95, status: parent.status,
+        gravity: 240, dirSign: parent.dirSign
+      });
+    }
+
     updateProjectiles(dt, inputs) {
-      for (let i = 0; i < this.projectiles.length; i++) {
+      const count = this.projectiles.length;
+      for (let i = 0; i < count; i++) {
         const p = this.projectiles[i];
         if (p.dead) continue;
         p.t += dt;
         const owner = this.fighters[p.owner];
 
-        // 再ヒット（毒霧・設置技など）
+        // 再ヒット（毒霧・多段気弾など）
         if (p.rehit && p.t - (p.lastRehit || 0) >= p.rehit) {
           p.lastRehit = p.t;
           p.hitSet = {};
         }
-        // ホーミング（音弾・人形など）
-        if (p.homing) {
-          const target = this.other(this.fighters[p.owner]);
-          if (target && !target.dead) {
-            const tx = target.x, ty = target.y - 46;
-            const dx = tx - p.x, dy = ty - p.y;
-            const d = Math.hypot(dx, dy) || 1;
-            const sp = Math.hypot(p.vx, p.vy) || 320;
-            p.vx = approach(p.vx, dx / d * sp, p.homing * dt);
-            p.vy = approach(p.vy, dy / d * sp, p.homing * dt);
+        // 影渡り（一定間隔で前方へワープ）
+        if (p.blinkInt > 0) {
+          const n = Math.floor(p.t / p.blinkInt);
+          if (n > p.blinkCount) {
+            p.blinkCount = n;
+            p.x += p.dirSign * p.blinkDist;
+            p.hitSet = {};
+            this.emit({ type: 'projBlink', c: p.charId, kind: p.kind, x: p.x, y: p.y });
           }
+        }
+        // 雨粒を落とす和傘
+        if (p.dropInt > 0 && p.dropDone < p.dropCount && p.t >= p.nextDrop) {
+          p.nextDrop += p.dropInt;
+          p.dropDone++;
+          this.spawnDrop(p);
         }
         // 引力（重力球など）
         if (p.pull) {
-          const target = this.other(this.fighters[p.owner]);
+          const target = this.other(owner);
           if (target && !target.dead) {
             const dx = p.x - target.x, dy = p.y - (target.y - 46);
             const d = Math.hypot(dx, dy) || 1;
@@ -948,33 +1052,92 @@
           }
         }
 
-        if (p.kind === 'boomerang') {
-          if (!p.reversed) {
-            if (p.t >= p.boomDelay) {
-              p.reversed = true; p.hitSet = {};
-            } else {
-              p.vx = approach(p.vx, 0, 880 * dt);
+        const frozenTime = p.timeStopDur > 0 && p.t >= p.timeStopAt && p.t < p.timeStopAt + p.timeStopDur;
+        if (!frozenTime) {
+          // ホーミング（音弾・人形など）
+          if (p.homing) {
+            const target = this.other(owner);
+            if (target && !target.dead) {
+              const tx = target.x, ty = target.y - 46;
+              const dx = tx - p.x, dy = ty - p.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const sp = Math.hypot(p.vx, p.vy) || 320;
+              let ax = dx / d, ay = dy / d;
+              if (p.erraticAmp) {
+                const wa = Math.sin(p.t * p.erraticFreq) * p.erraticAmp;
+                const cs = Math.cos(wa), sn = Math.sin(wa);
+                const rx = ax * cs - ay * sn, ry = ax * sn + ay * cs;
+                ax = rx; ay = ry;
+              }
+              p.vx = approach(p.vx, ax * sp, p.homing * dt);
+              p.vy = approach(p.vy, ay * sp, p.homing * dt);
             }
           }
-          if (p.reversed && owner && !owner.dead) {
-            const tx = owner.x, ty = owner.y - 44;
-            const dx = tx - p.x, dy = ty - p.y;
-            const d = Math.hypot(dx, dy) || 1;
-            const sp = 640;
-            p.vx = dx / d * sp; p.vy = dy / d * sp;
-            if (d < 46 && p.t > p.boomDelay + 0.12) { p.dead = true; continue; }
-          } else if (p.reversed) {
-            p.vx = approach(p.vx, 0, 880 * dt);
+
+          // 飛び道具の移動
+          if (p.kind === 'boomerang' || p.returning) {
+            if (!p.reversed) {
+              p.vx = approach(p.vx, 0, p.boomDecel * dt);
+              p.vy = approach(p.vy, 0, p.boomDecel * dt);
+              if (p.t >= p.boomDelay) { p.reversed = true; p.hitSet = {}; }
+            }
+            if (p.reversed && owner && !owner.dead) {
+              const tx = owner.x, ty = owner.y - 44;
+              const dx = tx - p.x, dy = ty - p.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const sp = 640;
+              p.vx = dx / d * sp; p.vy = dy / d * sp;
+              if (d < 46 && p.t > p.boomDelay + 0.12) { p.dead = true; continue; }
+            } else if (p.reversed) {
+              p.vx = approach(p.vx, 0, 880 * dt);
+              p.vy = approach(p.vy, 0, 880 * dt);
+            }
+            p.x += p.vx * dt; p.y += p.vy * dt;
+          } else if (p.kind === 'shockwave') {
+            // 地面を進む衝撃波
+            p.x += p.vx * dt;
+            p.y = STAGE.y - 4;
+            if (p.x < STAGE.x1 - 80 || p.x > STAGE.x2 + 80) p.dead = true;
+          } else {
+            const stopped = p.linger > 0 && p.t >= p.linger;
+            if (stopped) {
+              p.vx = 0; p.vy = 0;
+            } else {
+              if (p.gravity) p.vy += p.gravity * dt;
+              if (p.accel) {
+                p.vx += p.dirSign * p.accel * dt;
+                if (Math.abs(p.vx) > p.maxSpeed) p.vx = p.dirSign * p.maxSpeed;
+              }
+            }
+            const pf = p.pulseAmp > 0
+              ? Math.max(0.1, 1 - p.pulseAmp * (0.5 + 0.5 * Math.sin(p.t * p.pulseFreq))) : 1;
+            if (p.waveAmp > 0) {
+              p.x += p.vx * dt * pf;
+              p.baseY += p.vy * dt * pf;
+              p.y = p.baseY + Math.sin(p.t * p.waveFreq) * p.waveAmp;
+            } else {
+              p.x += p.vx * dt * pf;
+              p.y += p.vy * dt * pf;
+            }
+            // 床でのバウンド
+            if (!stopped && p.y + p.h * 0.5 >= STAGE.y && p.vy > 0) {
+              if (p.bounce > 0) {
+                p.y = STAGE.y - p.h * 0.5;
+                p.vy = -p.vy * p.bounceDamp;
+                p.bounce--;
+                p.hitSet = {};
+                this.emit({ type: 'projBounce', c: p.charId, kind: p.kind, x: p.x, y: STAGE.y });
+              } else if (p.gravity > 0) {
+                p.dead = true;
+              }
+            }
           }
-        } else if (p.kind === 'shockwave') {
-          // 地面を進む衝撃波
-          p.x += p.vx * dt;
-          p.y = STAGE.y - 4;
-          if (p.x < STAGE.x1 - 80 || p.x > STAGE.x2 + 80) p.dead = true;
-        } else {
-          if (p.gravity) p.vy += p.gravity * dt;
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
+          // 成長する弾
+          if (p.growRate > 0) {
+            p.w = Math.min(p.w0 * 2.4, p.w + p.growRate * dt);
+            p.h = Math.min(p.h0 * 2.4, p.h + p.growRate * dt);
+            p.gs = p.w / p.w0;
+          }
         }
         if (p.t >= p.life) { p.dead = true; continue; }
 
@@ -989,7 +1152,7 @@
           const overlap = Math.abs(cx - v.x) <= (p.w / 2 + hw / 2) && Math.abs(cy - (v.y - hh / 2)) <= (p.h / 2 + hh / 2);
           if (!overlap) continue;
           let launchDir = p.dirSign;
-          if (p.kind === 'boomerang' && p.reversed) launchDir = (v.x >= p.x ? 1 : -1);
+          if ((p.kind === 'boomerang' || p.returning) && p.reversed) launchDir = (v.x >= p.x ? 1 : -1);
           if (p.kind === 'burst') launchDir = (v.x >= p.x ? 1 : -1);
           const att = owner || this.fighters[p.owner];
           const ok = this.applyHit(att, v, p, {
@@ -997,6 +1160,11 @@
           });
           if (ok) {
             p.hitSet[v.id] = true;
+            if (p.split > 0 && !p.splitDone) {
+              p.splitDone = true;
+              this.spawnSplit(p, cx, cy);
+            }
+            if (p.rehit > 0) p.lastRehit = p.t;
             if (!(p.pierce || p.hitAll)) { p.dead = true; break; }
           }
         }
@@ -1120,8 +1288,11 @@
       });
       const packP = (p) => ({
         id: p.id, o: p.owner, c: p.charId, k: p.kind, x: r1(p.x), y: r1(p.y),
-        vx: r1(p.vx), vy: r1(p.vy), w: p.w, h: p.h, t: r2(p.t),
-        ds: p.dirSign, rv: p.reversed ? 1 : 0, ph: r1(p.phase || 0), lf: r2(p.life)
+        vx: r1(p.vx), vy: r1(p.vy), w: Math.round(p.w), h: Math.round(p.h), t: r2(p.t),
+        ds: p.dirSign, rv: p.reversed ? 1 : 0, ph: r1(p.phase || 0), lf: r2(p.life),
+        gs: r2(p.gs || 1),
+        bl: p.blinkInt ? 1 : 0,
+        fr: (p.timeStopDur > 0 && p.t >= p.timeStopAt && p.t < p.timeStopAt + p.timeStopDur) ? 1 : 0
       });
       return {
         f: this.frame, ph: this.phase, cd: r2(this.countdown), w: this.winner,
@@ -1173,7 +1344,9 @@
         arr.push({
           id: d.id, owner: d.o, charId: d.c, kind: d.k, x: d.x, y: d.y,
           vx: d.vx, vy: d.vy, w: d.w, h: d.h, t: d.t, dirSign: d.ds,
-          reversed: !!d.rv, phase: d.ph, life: d.lf, dead: false
+          reversed: !!d.rv, phase: d.ph, life: d.lf, dead: false,
+          gs: d.gs || 1, bl: d.bl || 0, fr: d.fr || 0,
+          blinkInt: d.bl || 0, timeStopDur: 0, timeStopAt: 0
         });
       }
       this.projectiles = arr;

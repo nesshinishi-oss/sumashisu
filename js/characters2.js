@@ -909,11 +909,70 @@
       l: { status: { type: 'mark', dur: 1.8 } }
     }
   };
+  /* ---- 飛び道具の個性（追加16キャラ） ---- */
+  const PROJ_TRAITS = {
+    yuki: {
+      k_ground: { move: { charge: { t: 0.5 } } },
+      '*': { proj: { split: 2, splitKind: 'ice', splitSpread: 0.75, splitSpeed: 300 } }
+    },
+    raika: {
+      '*': { proj: { accel: 1100, maxSpeed: 1500, pierce: true } }
+    },
+    marin: {
+      '*': { proj: { waveAmp: 16, waveFreq: 11 } }
+    },
+    kanade: {
+      '*': { proj: { pulseAmp: 0.45, pulseFreq: 10 } }
+    },
+    lumina: {
+      '*': { proj: { split: 2, splitKind: 'light', splitSpread: 0.6, splitSpeed: 340 } }
+    },
+    nox: {
+      '*': { proj: { blinkInt: 0.16, blinkDist: 70 } }
+    },
+    flora: {
+      '*': { proj: { waveAmp: 14, waveFreq: 7 } }
+    },
+    archer: {
+      '*': { proj: { gravity: 140, accel: 420 } }
+    },
+    lin: {
+      '*': { proj: { rehit: 0.22, pierce: true, linger: 0.2, w: 72, h: 64 } }
+    },
+    prima: {
+      '*': { proj: { noLaunch: true, returning: true, boomDelay: 0.3, boomDecel: 400 } }
+    },
+    chrono: {
+      '*': { proj: { timeStopAt: 0.26, timeStopDur: 0.34 } }
+    },
+    noa: {
+      k_ground_back: { proj: { pull: 420, pullRange: 260 } },
+      k_air_back: { proj: { pull: 420, pullRange: 260 } }
+    },
+    titania: {
+      '*': { proj: { gravity: 500, bounce: 2, bounceDamp: 0.55 } }
+    },
+    giselle: {
+      '*': { proj: { linger: 0.24 } }
+    },
+    kagura: {
+      k_ground: { projBase: { dropInt: 0.16, dropCount: 3, dropKind: 'raindrop' } },
+      '*': { proj: { noLaunch: true } }
+    },
+    mira: {
+      '*': { proj: { erraticAmp: 0.75, erraticFreq: 11 } }
+    }
+  };
+
   /* ---- 登録 ---- */
   const extras = [yuki, raika, marin, kanade, lumina, nox, flora, archer, lin, prima, chrono, noa, titania, giselle, kagura, mira];
   extras.forEach(function (c) {
-    if (SS.applyMoveTrait) SS.applyMoveTrait(c, TRAITS[c.id]);
+    if (SS.applyMoveTrait) {
+      SS.applyMoveTrait(c, TRAITS[c.id]);
+      SS.applyMoveTrait(c, PROJ_TRAITS[c.id]);
+    }
     SS.CHARACTERS.push(c);
     SS.CHAR_BY_ID[c.id] = c;
   });
+  if (SS.applyProjectileBalance) extras.forEach(function (c) { SS.applyProjectileBalance(c); });
 })(typeof window !== 'undefined' ? window : globalThis);

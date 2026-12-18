@@ -571,6 +571,11 @@
             if (sp.proj) Object.assign(sp.proj, t.proj);
           });
         }
+        if (t.projBase) {
+          (mv.spawns || []).forEach(function (sp, i) {
+            if (i === 0 && sp.proj) Object.assign(sp.proj, t.projBase);
+          });
+        }
         if (t.hit) {
           (mv.hitboxes || []).forEach(function (hb) { Object.assign(hb, t.hit); });
         }
@@ -621,6 +626,70 @@
     }
   };
   list.forEach(function (c) { SS.applyMoveTrait(c, TRAITS[c.id]); });
+
+  /* ---- 飛び道具の個性（軌道・分裂・跳弾・時間停止など） ---- */
+  const PROJ_TRAITS = {
+    akane: {
+      k_ground: { proj: { gravity: 360, bounce: 2, bounceDamp: 0.62 } },
+      k_ground_back: { proj: { gravity: 300, bounce: 1, bounceDamp: 0.58 } }
+    },
+    mint: {
+      k_ground_back: { proj: { waveAmp: 12, waveFreq: 15 } },
+      k_air_back: { proj: { waveAmp: 10, waveFreq: 13 } }
+    },
+    sora: {
+      k_ground: { proj: { split: 2, splitKind: 'star', splitSpread: 0.7, splitSpeed: 360 } }
+    },
+    garnet: {
+      k_ground: { proj: { grow: 70 } },
+      k_ground_back: { proj: { grow: 55 } }
+    }
+  };
+  list.forEach(function (c) { SS.applyMoveTrait(c, PROJ_TRAITS[c.id]); });
+
+  /* ---------------------------------------------------------
+   *  飛び道具の全体バランス
+   *  ・発射後の硬直を 1.5 倍
+   *  ・ダメージ・吹っ飛ばしを 0.5 倍（noLaunch は 0）
+   *  ・charge.t がある技はその分だけ発射を遅らせる
+   * --------------------------------------------------------- */
+  SS.PROJ_BALANCE = { recovery: 1.5, damage: 0.5, kb: 0.5 };
+  SS.applyProjectileBalance = function (char) {
+    if (!char || !char.moves) return;
+    Object.keys(char.moves).forEach(function (k) {
+      const mv = char.moves[k];
+      if (!mv || mv._projBalanced) return;
+      const spawns = mv.spawns || [];
+      if (!spawns.length) return;
+      mv._projBalanced = true;
+      const oldLastT = Math.max.apply(null, spawns.map(function (sp) { return sp.t || 0; }));
+      const chargeT = mv.charge && mv.charge.t ? mv.charge.t : 0;
+      if (chargeT > 0 && !mv._chargeApplied) {
+        mv._chargeApplied = true;
+        spawns.forEach(function (sp) { sp.t = Math.round((sp.t + chargeT) * 1000) / 1000; });
+        (mv.events || []).forEach(function (ev) { ev.t = Math.round((ev.t + chargeT) * 1000) / 1000; });
+        (mv.vel || []).forEach(function (v) { v.t = Math.round((v.t + chargeT) * 1000) / 1000; });
+      }
+      spawns.forEach(function (sp) {
+        const p = sp.proj;
+        if (!p) return;
+        const noLaunch = !!(p.noLaunch || p.noKb);
+        p.noLaunch = noLaunch;
+        p.damage = Math.round((p.damage != null ? p.damage : 5) * 0.5 * 100) / 100;
+        if (noLaunch) {
+          p.bkb = 0; p.kbg = 0;
+        } else {
+          p.bkb = Math.round((p.bkb != null ? p.bkb : 290) * 0.5 * 100) / 100;
+          p.kbg = Math.round((p.kbg != null ? p.kbg : 3.2) * 0.5 * 100) / 100;
+        }
+      });
+      const lastT = oldLastT + chargeT;
+      const oldDur = mv.dur || 0.45;
+      if (oldDur > oldLastT) mv.dur = Math.round((lastT + (oldDur - oldLastT) * 1.5) * 1000) / 1000;
+      else mv.dur = Math.round((lastT + oldDur * 0.5 * 1.5) * 1000) / 1000;
+    });
+  };
+  list.forEach(function (c) { SS.applyProjectileBalance(c); });
 
   SS.CHARACTERS = list;
   SS.CHAR_BY_ID = byId;

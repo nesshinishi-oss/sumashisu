@@ -174,6 +174,11 @@
         const dur = f.move.dur || 0.5;
         let p = clamp(f.stateT / dur, 0, 1);
         let pose = f.move.pose || 'slash';
+        // 溜め中は構えを保持
+        if (f.move.charge && f.move.charge.t > 0 && f.stateT < f.move.charge.t) {
+          p = 0.12 + 0.18 * (f.stateT / f.move.charge.t);
+          return { pose: pose, p: p, move: f.move };
+        }
         // 溜め→開放の動きが分かりやすいように
         if (pose === 'slam' || pose === 'slash' || pose === 'thrust' || pose === 'spin') p = clamp(f.stateT / (dur * 0.82), 0, 1);
         return { pose: pose, p: p, move: f.move };
@@ -414,6 +419,30 @@
       });
       ctx.restore();
 
+      // 発射前の溜め演出（ユキのアイシクルショットなど）
+      if (f.state === 'attack' && f.move && f.move.charge && f.move.charge.t > 0 && f.stateT < f.move.charge.t) {
+        const k = clamp(f.stateT / f.move.charge.t, 0, 1);
+        const cx = f.x + f.facing * 44, cy = f.y - 52;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rad = 14 + k * 22 + Math.sin(time * 28) * 2;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+        g.addColorStop(0, 'rgba(255,255,255,' + (0.72 + 0.2 * k).toFixed(2) + ')');
+        g.addColorStop(0.45, hexA(col.glow || '#8ff2ff', 0.55 + 0.25 * k));
+        g.addColorStop(1, hexA(col.main || '#6fe3ff', 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+        ctx.strokeStyle = hexA(col.light || '#eafcff', 0.55 + 0.35 * k);
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, 10 + k * 18, time * 4, time * 4 + 4.4); ctx.stroke();
+        ctx.fillStyle = hexA(col.light || '#eafcff', 0.75 + 0.2 * k);
+        ctx.beginPath();
+        ctx.moveTo(cx + f.facing * (6 + k * 14), cy);
+        ctx.lineTo(cx - f.facing * (4 + k * 6), cy - (5 + k * 5));
+        ctx.lineTo(cx - f.facing * (4 + k * 6), cy + (5 + k * 5));
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
       // 状態異常の前面演出（氷結など）
       this.drawStatusFx(ctx, f, time, true);
 
@@ -519,6 +548,7 @@
       const dir = p.dirSign >= 0 ? 1 : -1;
       ctx.save();
       ctx.translate(p.x, p.y);
+      if (p.gs && p.gs > 1.001) ctx.scale(p.gs, p.gs);
       ctx.globalCompositeOperation = 'lighter';
       switch (p.kind) {
         case 'fireball': {
@@ -910,9 +940,36 @@
           }
           break;
         }
+        case 'raindrop': {
+          const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
+          g.addColorStop(0, 'rgba(235,250,255,0.9)'); g.addColorStop(0.5, hexA(col.main, 0.55)); g.addColorStop(1, hexA(col.main, 0));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 18, 0, TAU); ctx.fill();
+          ctx.save(); ctx.scale(dir, 1);
+          ctx.beginPath(); ctx.moveTo(0, -16); ctx.quadraticCurveTo(9, 2, 0, 13); ctx.quadraticCurveTo(-9, 2, 0, -16); ctx.closePath();
+          ctx.fillStyle = hexA(col.sub, 0.92); ctx.fill();
+          ctx.strokeStyle = hexA(col.light, 0.95); ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(-2, 1, 2.2, 0, TAU); ctx.fill();
+          ctx.restore();
+          break;
+        }
         default: {
           ctx.fillStyle = col.glow; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill();
         }
+      }
+      // 時間停止中の歯車（クロノ）
+      const isFrozen = p.fr || (p.timeStopDur > 0 && p.timeStopAt != null && p.t >= p.timeStopAt && p.t < p.timeStopAt + p.timeStopDur);
+      if (isFrozen) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(190,235,255,0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 27 + Math.sin(t * 8) * 2, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -17); ctx.moveTo(0, 0); ctx.lineTo(12, 5); ctx.stroke();
+        ctx.restore();
+      }
+      // 影渡りする弾の残像ライン
+      if (p.bl || p.blinkInt) {
+        ctx.strokeStyle = hexA(col.main, 0.35); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-dir * 16, 0); ctx.lineTo(-dir * 46, 0); ctx.stroke();
       }
       ctx.restore();
     }
