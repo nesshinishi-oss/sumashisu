@@ -79,7 +79,7 @@
     constructor(opts) {
       opts = opts || {};
       this.mode = opts.mode || 'local'; // 'local' | 'online-host' | 'online-guest'
-      this.settings = { stocks: 3, countdown: opts.countdown != null ? opts.countdown : 3.2 };
+      this.settings = { stocks: 3, infiniteStocks: !!opts.infiniteStocks, countdown: opts.countdown != null ? opts.countdown : 3.2 };
       this.fighters = (opts.players || []).map((p, i) => this.makeFighter(p, i));
       this.projectiles = [];
       this.vfx = [];
@@ -113,7 +113,7 @@
         state: 'free', stateT: 0,
         moveKey: null, move: null, moveDir: 0, moveEvIdx: 0, moveVelIdx: 0, hitGroups: {},
         percent: 0, stocks: this.settings.stocks,
-        jumpsLeft: 1, recoveryUsed: false, airSpecialUsed: false,
+        jumpsLeft: (char.stats && char.stats.airJumps) || 1, recoveryUsed: false, airSpecialUsed: false,
         hitstun: 0, invuln: 0, hitstop: 0,
         prevDir: 0, lastTapDir: 0, tapT: 0, dashT: 0, dashDir: 1, dashDust: 0, fastFall: false,
         jumpBuf: 0, coyote: 0, usedCoyote: false,
@@ -121,6 +121,8 @@
         landLag: 0, hitFlash: 0,
         comboBy: -1, comboCount: 0, comboDamage: 0, comboTimer: 0,
         kos: 0, falls: 0, lastHitBy: -1,
+        status: { burn: 0, burnDps: 0, poison: 0, poisonDps: 0, freeze: 0, shock: 0, slow: 0, root: 0, mark: 0 },
+        dotAcc: 0,
         animTime: i * 1.7 + 0.4
       };
     }
@@ -188,7 +190,7 @@
       // 勝敗判定
       if (this.phase === 'playing') {
         const alive = this.fighters.filter(f => f.stocks > 0);
-        if (alive.length <= 1) {
+        if (!this.settings.infiniteStocks && alive.length <= 1) {
           this.phase = 'over';
           this.winner = alive.length === 1 ? alive[0].id : -1;
           this.overAt = this.frame;
@@ -240,6 +242,54 @@
         if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; f.comboBy = -1; }
       }
       if (f.hitstop > 0) { f.hitstop = Math.max(0, f.hitstop - dt); return; }
+
+      // 状態異常（燃焼・毒・鈍足・拘束・標的）
+      const fst = f.status;
+      if (fst) {
+        if (fst.burn > 0) fst.burn = Math.max(0, fst.burn - dt);
+        if (fst.poison > 0) fst.poison = Math.max(0, fst.poison - dt);
+        if (fst.shock > 0) fst.shock = Math.max(0, fst.shock - dt);
+        if (fst.slow > 0) fst.slow = Math.max(0, fst.slow - dt);
+        if (fst.root > 0) fst.root = Math.max(0, fst.root - dt);
+        if (fst.mark > 0) fst.mark = Math.max(0, fst.mark - dt);
+        if ((fst.burn > 0 || fst.poison > 0) && !f.dead) {
+          f.dotAcc = (f.dotAcc || 0) + dt;
+          while (f.dotAcc >= 0.5) {
+            f.dotAcc -= 0.5;
+            let dot = 0;
+            if (fst.burn > 0) dot += (fst.burnDps || 0) * 0.5;
+            if (fst.poison > 0) dot += (fst.poisonDps || 0) * 0.5;
+            if (dot > 0) {
+              f.percent = Math.min(999, f.percent + dot);
+              f.hitFlash = Math.max(f.hitFlash, 0.08);
+              this.emit({ type: 'statusTick', c: f.charId, status: fst.burn > 0 ? 'burn' : 'poison', dmg: dot, x: f.x, y: f.y - 46 });
+            }
+          }
+        }
+        if (fst.burn <= 0) fst.burnDps = 0;
+        if (fst.poison <= 0) fst.poisonDps = 0;
+      }
+
+      // 氷結中は行動不能
+      if (fst && fst.freeze > 0) {
+        fst.freeze = Math.max(0, fst.freeze - dt);
+        f.vx = approach(f.vx, 0, 2400 * dt);
+        if (!f.grounded) {
+          const falling = f.vy > 0;
+          const grav = f.char.stats.gravity * (falling ? FALL.hitstunGravityScale : 1);
+          f.vy = Math.min(f.vy + grav * dt, f.char.stats.fallSpeed + 620);
+          this.integrate(f, dt);
+        } else {
+          f.x += f.vx * dt;
+          f.y = STAGE.y;
+          this.checkSlipOff(f);
+        }
+        if (fst.freeze <= 0) {
+          f.state = 'free'; f.stateT = 0; f.hitstun = 0; f.hitGroups = {};
+        }
+        this.checkKO(f);
+        return;
+      }
 
       // 復活待ち
       if (f.dead) {
@@ -332,13 +382,19 @@
 
     updateFree(f, inp, dt) {
       const st = f.char.stats;
-      const dir = inp.dir;
+      const fst = f.status || {};
+      const rooted = fst.root > 0;
+      const slowed = fst.slow > 0;
+      const speedMul = slowed ? 0.52 : 1;
+      const dir = rooted ? 0 : inp.dir;
+      const jumpPressed = inp.jumpP && !rooted;
 
       // ダッシュ: 地上で同じ方向を素早く2回押す
       if (f.dashT > 0) {
         f.dashT = Math.max(0, f.dashT - dt);
         if (dir !== 0 && dir !== f.dashDir) f.dashT = 0;
       }
+      if (rooted) f.dashT = 0;
       if (f.grounded) {
         if (dir !== 0 && dir !== f.prevDir) {
           if (f.tapT > 0 && f.lastTapDir === dir) {
@@ -361,41 +417,41 @@
 
       if (!f.grounded) {
         // 崖から落ちた直後は地上ジャンプと同じ感覚で復帰できる（コヨーテタイム）
-        if ((inp.jumpP || f.jumpBuf > 0) && f.coyote > 0 && !f.usedCoyote) {
+        if ((jumpPressed || f.jumpBuf > 0) && f.coyote > 0 && !f.usedCoyote) {
           f.usedCoyote = true; f.coyote = 0; f.jumpBuf = 0;
           f.vy = -st.jumpVel;
           if (dir !== 0) f.facing = dir;
           f.vx = dir !== 0
-            ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * MOVE.groundMul * 0.6)
+            ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * MOVE.groundMul * 0.6 * speedMul)
             : f.vx * 0.4;
           this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
         // 空中ジャンプ（1回だけ／着地で回復）。押した方向へ向き直れる
-        } else if ((inp.jumpP || f.jumpBuf > 0) && f.jumpsLeft > 0) {
+        } else if ((jumpPressed || f.jumpBuf > 0) && f.jumpsLeft > 0) {
           f.jumpsLeft--;
           f.jumpBuf = 0;
           f.vy = -st.airJumpVel;
           if (dir !== 0) {
             f.facing = dir;
-            f.vx = dir * Math.max(Math.abs(f.vx) * 0.75, st.airSpeed * MOVE.airMul * 0.92);
+            f.vx = dir * Math.max(Math.abs(f.vx) * 0.75, st.airSpeed * MOVE.airMul * 0.92 * speedMul);
           } else {
             f.vx *= 0.55;
           }
           this.emit({ type: 'djump', x: f.x, y: f.y, c: f.charId });
         }
-      } else if (inp.jumpP || f.jumpBuf > 0) {
+      } else if (jumpPressed || f.jumpBuf > 0) {
         if (dir !== 0) f.facing = dir;
         f.grounded = false;
         f.jumpBuf = 0; f.coyote = 0;
         f.vy = -st.jumpVel;
-        const jumpSpeed = (f.dashT > 0 ? st.runSpeed * MOVE.groundMul * MOVE.dashMul : st.runSpeed) * 0.6;
+        const jumpSpeed = (f.dashT > 0 ? st.runSpeed * MOVE.groundMul * MOVE.dashMul : st.runSpeed) * 0.6 * speedMul;
         f.vx = dir !== 0 ? dir * Math.max(Math.abs(f.vx) * 0.92, jumpSpeed) : f.vx * 0.4;
         f.dashT = 0;
         this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
       }
 
       if (f.grounded) {
-        const runMax = st.runSpeed * MOVE.groundMul;
-        const maxSpeed = f.dashT > 0 ? runMax * MOVE.dashMul : runMax;
+        const runMax = st.runSpeed * MOVE.groundMul * speedMul;
+        const maxSpeed = (f.dashT > 0 ? runMax * MOVE.dashMul : runMax) * speedMul;
         if (dir !== 0) {
           f.facing = dir;
           f.vx = approach(f.vx, dir * maxSpeed, (f.dashT > 0 ? 9000 : 4600) * dt);
@@ -414,7 +470,7 @@
         f.fastFall = !!(inp.down && f.vy > -260);
         const accel = (f.fastFall ? 1500 : MOVE.airAccel) * dt;
         if (dir !== 0) {
-          const airMax = st.airSpeed * MOVE.airMul;
+          const airMax = st.airSpeed * MOVE.airMul * speedMul;
           if (f.vx * dir < airMax) f.vx = approach(f.vx, dir * airMax, accel);
           else f.vx = approach(f.vx, dir * airMax, MOVE.airReverse * dt);
         } else {
@@ -469,7 +525,7 @@
       f.moveKey = ctx; f.move = move;
       f.attackTag = attackTagOf(ctx, dashAttack);
       f.moveDir = dir !== 0 ? dir : f.facing;
-      f.moveEvIdx = 0; f.moveVelIdx = 0;
+      f.moveEvIdx = 0; f.moveVelIdx = 0; f.moveSpIdx = 0;
       f.hitGroups = {};
       f.landLag = 0;
       if (f.grounded) {
@@ -521,10 +577,18 @@
       }
       // テレポート
       if (move.teleport && prevT < move.teleport.t && t >= move.teleport.t) {
-        const oldX = f.x;
-        f.x += f.facing * move.teleport.dx;
-        this.emit({ type: 'teleport', c: f.charId, x: oldX, nx: f.x, y: f.y });
+        const oldX = f.x, oldY = f.y;
+        f.x += f.facing * (move.teleport.dx || 0);
+        if (move.teleport.dy) {
+          f.y += move.teleport.dy;
+          if (move.teleport.dy < 0) f.grounded = false;
+        }
+        this.emit({ type: 'teleport', c: f.charId, x: oldX, y: oldY, nx: f.x, ny: f.y });
         if (f.grounded && !(f.x >= STAGE.x1 - 2 && f.x <= STAGE.x2 + 2)) f.grounded = false;
+      }
+      // 無敵フレーム（影渡り・カウンター系の特殊移動）
+      if (move.invuln && t >= move.invuln.t0 && t <= move.invuln.t1) {
+        f.invuln = Math.max(f.invuln, 0.04);
       }
       // 速度タイムライン
       while (f.moveVelIdx < move.vel.length && move.vel[f.moveVelIdx].t <= t) {
@@ -577,7 +641,7 @@
       }
 
       if (f.state === 'attack' && t >= move.dur) {
-        f.state = 'free'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {};
+        f.state = 'free'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {}; f.moveSpIdx = 0;
       }
       this.checkKO(f);
     }
@@ -599,7 +663,7 @@
     }
 
     onLand(f, move) {
-      f.jumpsLeft = 1;
+      f.jumpsLeft = (f.char.stats && f.char.stats.airJumps) || 1;
       f.recoveryUsed = false;
       f.airSpecialUsed = false;
       if (f.state === 'attack') {
@@ -607,7 +671,7 @@
         const lag = Math.max(0.04, baseLag * MOVE.landLagMul);
         f.state = 'landing'; f.stateT = 0; f.landLag = lag;
         f.vx *= 0.55;
-        f.moveKey = null; f.move = null; f.hitGroups = {};
+        f.moveKey = null; f.move = null; f.hitGroups = {}; f.moveSpIdx = 0;
         this.emit({ type: 'land', x: f.x, y: f.y, c: f.charId, lag: lag });
       } else if (f.state === 'hitstun') {
         f.vx *= 0.78;
@@ -638,16 +702,19 @@
       const blastX = f.x < BLAST.l ? 28 : (f.x > BLAST.r ? W - 28 : clamp(f.x, 60, W - 60));
       const blastY = f.y < BLAST.t ? 34 : (f.y > BLAST.b ? H - 34 : clamp(f.y, 90, H - 80));
       const oldX = f.x, oldY = f.y;
-      f.stocks = Math.max(0, f.stocks - 1);
+      if (this.settings.infiniteStocks) f.stocks = Math.max(1, f.stocks);
+      else f.stocks = Math.max(0, f.stocks - 1);
       f.falls++;
       f.percent = 0;
       f.hitstun = 0; f.hitstop = 0; f.invuln = 0;
       f.state = 'dead'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {};
+      f.status = { burn: 0, burnDps: 0, poison: 0, poisonDps: 0, freeze: 0, shock: 0, slow: 0, root: 0, mark: 0 };
+      f.dotAcc = 0;
       f.vx = 0; f.vy = 0; f.grounded = false;
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true; f.fastFall = false;
       f.comboCount = 0; f.comboDamage = 0; f.comboBy = -1; f.comboTimer = 0;
       f.dead = true;
-      if (f.stocks <= 0) { f.eliminated = true; f.respawnTimer = 0; }
+      if (!this.settings.infiniteStocks && f.stocks <= 0) { f.eliminated = true; f.respawnTimer = 0; }
       else f.respawnTimer = 1.45;
       const other = this.other(f);
       if (other && f.lastHitBy === other.id) other.kos++;
@@ -670,7 +737,9 @@
       f.state = 'free'; f.stateT = 0;
       f.moveKey = null; f.move = null; f.hitGroups = {};
       f.percent = 0;
-      f.jumpsLeft = 1; f.recoveryUsed = false; f.airSpecialUsed = false;
+      f.jumpsLeft = (f.char.stats && f.char.stats.airJumps) || 1; f.recoveryUsed = false; f.airSpecialUsed = false;
+      f.moveSpIdx = 0; f.dotAcc = 0;
+      f.status = { burn: 0, burnDps: 0, poison: 0, poisonDps: 0, freeze: 0, shock: 0, slow: 0, root: 0, mark: 0 };
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true;
       f.hitstun = 0; f.hitstop = 0; f.invuln = 2.0; f.hitFlash = 0;
       f.comboBy = -1; f.comboCount = 0; f.comboDamage = 0; f.comboTimer = 0;
@@ -694,7 +763,7 @@
           cy: a.y + hb.y,
           w: hb.w, h: hb.h,
           damage: hb.damage, angle: hb.angle, bkb: hb.bkb, kbg: hb.kbg,
-          tag: a.attackTag || 'normal',
+          tag: a.attackTag || 'normal', status: hb.status || null,
           dir: hb.dir != null ? hb.dir : 1, effect: hb.effect || 'slash'
         });
       }
@@ -710,7 +779,8 @@
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
       const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
-      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg);
+      const markMul = (victim.status && victim.status.mark > 0) ? 1.2 : 1;
+      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * markMul);
       const dirSign = meta.dirSign || 1;
 
       // スーパーアーマー判定
@@ -757,10 +827,12 @@
       victim.vy = -Math.sin(rad) * kb;
       victim.grounded = false;
       victim.state = 'hitstun'; victim.stateT = 0;
-      victim.moveKey = null; victim.move = null; victim.hitGroups = {};
+      victim.moveKey = null; victim.move = null; victim.hitGroups = {}; victim.moveSpIdx = 0;
       victim.hitstun = clamp(0.11 + kb * 0.00095, 0.2, 1.9) * COMBAT.hitstunScale;
       victim.comboTimer = victim.hitstun + 0.26;
       victim.landLag = 0;
+
+      if (hit.status) this.applyStatus(attacker, victim, hit.status);
 
       const hs = Math.min(0.17, 0.045 + dmg * 0.0042);
       victim.hitstop = Math.max(victim.hitstop, hs);
@@ -771,6 +843,39 @@
         heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb)
       });
       return true;
+    }
+
+    applyStatus(attacker, victim, status) {
+      if (!victim || victim.dead || !status || !status.type) return;
+      const s = victim.status;
+      if (!s) return;
+      const dur = status.dur != null ? status.dur : 1.0;
+      const type = status.type;
+      if (type === 'burn') {
+        s.burn = Math.max(s.burn, dur);
+        s.burnDps = Math.max(s.burnDps || 0, status.dps || 2);
+      } else if (type === 'poison') {
+        s.poison = Math.max(s.poison, dur);
+        s.poisonDps = Math.max(s.poisonDps || 0, status.dps || 1.5);
+      } else if (type === 'freeze') {
+        s.freeze = Math.max(s.freeze, dur);
+        victim.state = 'freeze'; victim.stateT = 0;
+        victim.move = null; victim.moveKey = null; victim.hitGroups = {};
+        victim.vx *= 0.2;
+      } else if (type === 'shock') {
+        s.shock = Math.max(s.shock, dur);
+        victim.hitstun = Math.max(victim.hitstun || 0, dur * 0.55);
+        if (victim.state !== 'hitstun' && victim.state !== 'freeze') { victim.state = 'hitstun'; victim.stateT = 0; }
+        victim.vx *= 0.55;
+      } else if (type === 'slow') {
+        s.slow = Math.max(s.slow, dur);
+        victim.vx *= 0.7;
+      } else if (type === 'root') {
+        s.root = Math.max(s.root, dur);
+      } else if (type === 'mark') {
+        s.mark = Math.max(s.mark, dur);
+      }
+      this.emit({ type: 'status', c: victim.charId, by: attacker ? attacker.id : -1, status: type, dur: dur, x: victim.x, y: victim.y - 46 });
     }
 
     /* ---------------- 飛び道具 ---------------- */
@@ -793,6 +898,9 @@
         life: spec.life || 1.0, t: 0, gravity: spec.gravity || 0,
         wobble: spec.wobble || 0, dirSign: dirSign,
         hitSet: {}, pierce: !!spec.pierce, hitAll: !!spec.hitAll,
+        status: spec.status || null, homing: spec.homing || 0,
+        pull: spec.pull || 0, pullRange: spec.pullRange || 240,
+        rehit: spec.rehit || 0, lastRehit: 0,
         boomDelay: spec.boomDelay || 0.4, boomTime: spec.boomTime || 1.0,
         reversed: false, dead: false, phase: Math.random() * 6.28,
         baseY: y
@@ -808,6 +916,37 @@
         if (p.dead) continue;
         p.t += dt;
         const owner = this.fighters[p.owner];
+
+        // 再ヒット（毒霧・設置技など）
+        if (p.rehit && p.t - (p.lastRehit || 0) >= p.rehit) {
+          p.lastRehit = p.t;
+          p.hitSet = {};
+        }
+        // ホーミング（音弾・人形など）
+        if (p.homing) {
+          const target = this.other(this.fighters[p.owner]);
+          if (target && !target.dead) {
+            const tx = target.x, ty = target.y - 46;
+            const dx = tx - p.x, dy = ty - p.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const sp = Math.hypot(p.vx, p.vy) || 320;
+            p.vx = approach(p.vx, dx / d * sp, p.homing * dt);
+            p.vy = approach(p.vy, dy / d * sp, p.homing * dt);
+          }
+        }
+        // 引力（重力球など）
+        if (p.pull) {
+          const target = this.other(this.fighters[p.owner]);
+          if (target && !target.dead) {
+            const dx = p.x - target.x, dy = p.y - (target.y - 46);
+            const d = Math.hypot(dx, dy) || 1;
+            if (d < p.pullRange) {
+              const force = p.pull * (1 - d / p.pullRange);
+              target.vx += dx / d * force * dt;
+              target.vy += dy / d * force * dt * 0.55;
+            }
+          }
+        }
 
         if (p.kind === 'boomerang') {
           if (!p.reversed) {
@@ -976,7 +1115,8 @@
         inv: r2(f.invuln), hf: r2(f.hitFlash), lg: r2(f.landLag),
         cc: f.comboCount, cb: f.comboBy, cd: f.comboDamage, ct: r2(f.comboTimer),
         rt: r2(f.respawnTimer), el: f.eliminated ? 1 : 0, ko: f.kos,
-        hs: r2(f.hitstun)
+        hs: r2(f.hitstun),
+        sf: f.status ? { bu: r2(f.status.burn), bd: r2(f.status.burnDps), po: r2(f.status.poison), pd: r2(f.status.poisonDps), fz: r2(f.status.freeze), sh: r2(f.status.shock), sl: r2(f.status.slow), ro: r2(f.status.root), mk: r2(f.status.mark) } : null
       });
       const packP = (p) => ({
         id: p.id, o: p.owner, c: p.charId, k: p.kind, x: r1(p.x), y: r1(p.y),
@@ -1016,6 +1156,12 @@
         f.comboCount = d.cc; f.comboBy = d.cb; f.comboDamage = d.cd; f.comboTimer = d.ct;
         f.respawnTimer = d.rt; f.eliminated = !!d.el; f.kos = d.ko;
         f.hitstun = d.hs;
+        if (d.sf && f.status) {
+          f.status.burn = d.sf.bu || 0; f.status.burnDps = d.sf.bd || 0;
+          f.status.poison = d.sf.po || 0; f.status.poisonDps = d.sf.pd || 0;
+          f.status.freeze = d.sf.fz || 0; f.status.shock = d.sf.sh || 0;
+          f.status.slow = d.sf.sl || 0; f.status.root = d.sf.ro || 0; f.status.mark = d.sf.mk || 0;
+        }
         f.dead = (d.st === 'dead');
         if (d.st === 'dead') { f.move = null; f.moveKey = null; }
         f.animTime += TICK;

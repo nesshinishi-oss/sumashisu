@@ -154,7 +154,7 @@
       // 低体力・残機わずかの警告ビネット
       for (let i = 0; i < 2; i++) {
         const f = game.fighters[i];
-        if (f && !f.dead && f.stocks === 1 && f.percent >= 100 && game.phase === 'playing') {
+        if (f && !f.dead && !game.settings.infiniteStocks && f.stocks === 1 && f.percent >= 100 && game.phase === 'playing') {
           const pulse = 0.5 + 0.5 * Math.sin(time * 5 + i);
           const g = ctx.createLinearGradient(i === 0 ? 0 : W, 0, i === 0 ? W * 0.35 : W * 0.65, 0);
           g.addColorStop(0, 'rgba(255,60,110,' + (0.10 + pulse * 0.10).toFixed(3) + ')');
@@ -167,6 +167,7 @@
     /* ---------------- ファイター ---------------- */
     fighterPose(f, time) {
       if (f.dead) return null;
+      if (f.status && f.status.freeze > 0) return { pose: 'hit', p: 0.6 };
       if (f.state === 'hitstun') return { pose: 'hit', p: 1 };
       if (f.state === 'landing') return { pose: 'land', p: 1 };
       if (f.state === 'attack' && f.move) {
@@ -220,6 +221,140 @@
       return c;
     }
 
+    /* ---------------- 状態異常の演出 ---------------- */
+    drawStatusFx(ctx, f, time, front) {
+      const st = f.status;
+      if (!st) return;
+      const cx = f.x;
+      const h = f.char.stats.height * CHAR_SCALE;
+      const cy = f.y - h * 0.52;
+      if (!front) {
+        // 燃焼：揺らめく炎のオーラ
+        if (st.burn > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const fl = 0.78 + 0.22 * Math.sin(time * 19 + f.id * 2);
+          const rad = 58 * fl;
+          const g = ctx.createRadialGradient(cx, cy + 10, 4, cx, cy + 10, rad);
+          g.addColorStop(0, 'rgba(255,175,70,0.46)');
+          g.addColorStop(0.55, 'rgba(255,90,30,0.24)');
+          g.addColorStop(1, 'rgba(255,60,20,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(cx, cy + 10, rad, 0, TAU); ctx.fill();
+          for (let i = 0; i < 3; i++) {
+            const k = (time * 1.6 + i / 3) % 1;
+            const fx = cx + Math.sin(time * 6 + i * 2.1) * 20;
+            const fy = f.y - 10 - k * h * 0.95;
+            ctx.fillStyle = 'rgba(255,' + Math.round(150 + k * 80) + ',60,' + (0.55 * (1 - k)).toFixed(2) + ')';
+            ctx.beginPath(); ctx.ellipse(fx, fy, 7 * (1 - k * 0.5), 12 * (1 - k * 0.4), 0, 0, TAU); ctx.fill();
+          }
+          ctx.restore();
+        }
+        // 毒：立ち上る紫の泡
+        if (st.poison > 0) {
+          ctx.save();
+          for (let i = 0; i < 4; i++) {
+            const k = (time * 0.65 + i * 0.25) % 1;
+            const px = cx + Math.sin(i * 2.3 + time * 2) * 24;
+            const py = f.y - 12 - k * h * 0.9;
+            ctx.fillStyle = 'rgba(170,105,235,' + (0.5 * (1 - k)).toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(px, py, 5 + k * 4, 0, TAU); ctx.fill();
+            ctx.strokeStyle = 'rgba(220,190,255,' + (0.35 * (1 - k)).toFixed(2) + ')';
+            ctx.lineWidth = 1.2; ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 鈍足：足元の水色リング
+        if (st.slow > 0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(130,205,255,0.5)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(cx, f.y - 4, 30, 8 + Math.sin(time * 6 + f.id) * 1.5, 0, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 拘束：地面から伸びる蔦
+        if (st.root > 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(80,175,105,0.34)';
+          ctx.strokeStyle = 'rgba(140,235,150,0.88)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(cx, f.y - 3, 30, 8, 0, 0, TAU); ctx.fill(); ctx.stroke();
+          for (let i = -1; i <= 1; i++) {
+            ctx.beginPath();
+            ctx.moveTo(cx + i * 16, f.y);
+            ctx.quadraticCurveTo(cx + i * 26, f.y - 14, cx + i * 11, f.y - 27);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 感電：走る電撃
+        if (st.shock > 0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,242,130,' + (0.58 + 0.38 * Math.sin(time * 42 + f.id)).toFixed(2) + ')';
+          ctx.lineWidth = 2.2;
+          for (let i = 0; i < 3; i++) {
+            const ang = time * 9 + i * 2.094;
+            const r = 22 + (Math.sin(time * 27 + i * 1.7) * 0.5 + 0.5) * 12;
+            const px = cx + Math.cos(ang) * r;
+            const py = cy + Math.sin(ang) * r * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(px - 7, py - 5); ctx.lineTo(px + 2, py); ctx.lineTo(px - 3, py + 3); ctx.lineTo(px + 6, py + 8);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // マーク：照準マーカー
+        if (st.mark > 0) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(time * 2.4);
+          ctx.strokeStyle = 'rgba(255,95,125,0.85)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(-12, 0); ctx.lineTo(12, 0);
+          ctx.moveTo(0, -12); ctx.lineTo(0, 12);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (st.freeze > 0) {
+        // 氷結：氷の結晶に閉じ込める
+        ctx.save();
+        const hw = 28, top = f.y - h - 8, bot = f.y + 4;
+        ctx.globalAlpha = 0.78;
+        ctx.fillStyle = 'rgba(150,225,255,0.36)';
+        ctx.strokeStyle = 'rgba(220,248,255,0.92)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - hw * 0.6, top);
+        ctx.lineTo(cx + hw * 0.6, top);
+        ctx.lineTo(cx + hw, top + 16);
+        ctx.lineTo(cx + hw * 0.85, bot - 10);
+        ctx.lineTo(cx, bot);
+        ctx.lineTo(cx - hw * 0.85, bot - 10);
+        ctx.lineTo(cx - hw, top + 16);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(cx - hw * 0.4, top + 12); ctx.lineTo(cx + 4, cy); ctx.lineTo(cx - hw * 0.3, bot - 12);
+        ctx.moveTo(cx + hw * 0.5, top + 16); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + hw * 0.33, bot - 18);
+        ctx.stroke();
+        ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 9 + f.id);
+        ctx.fillStyle = 'rgba(242,252,255,1)';
+        for (let i = 0; i < 4; i++) {
+          const sx = cx + Math.sin(i * 1.9 + 0.6) * 26;
+          const sy = top + 14 + ((time * 16 + i * 23) % Math.max(24, bot - top - 28));
+          starPath(ctx, sx, sy, 3.6, 1.5, 4, time * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
     drawFighter(ctx, f, game, time, opts) {
       if (f.dead) return;
       const char = f.char;
@@ -268,6 +403,9 @@
         this.drawAttackFx(ctx, f, time, col, info, false);
       }
 
+      // 状態異常の背面オーラ
+      this.drawStatusFx(ctx, f, time, false);
+
       // キャラクター本体（ヒット中は専用エフェクトで明滅を表現）
       ctx.save();
       SS.Sprites.drawFighter(ctx, f.charId, {
@@ -275,6 +413,9 @@
         pose: info.pose, p: info.p, t: f.animTime || time, alpha: alpha
       });
       ctx.restore();
+
+      // 状態異常の前面演出（氷結など）
+      this.drawStatusFx(ctx, f, time, true);
 
       // 攻撃の斬撃エフェクト（前面）
       if (f.state === 'attack' && f.move) {
@@ -284,8 +425,9 @@
       // 足元のプレイヤーマーカー
       const markerCol = f.id === 0 ? '#ff6f91' : '#5ad8ff';
       const isCPU = f.isCPU;
+      const isPractice = !!(game && game.settings && game.settings.infiniteStocks);
       const tag = isCPU
-        ? ('CPU' + (f.level ? ' Lv.' + f.level : ''))
+        ? (isPractice ? 'CPU（停止中）' : ('CPU' + (f.level ? ' Lv.' + f.level : '')))
         : (opts.pov === f.id ? (opts.online ? 'あなた' : '1P') : (opts.online ? 'あいて' : '2P'));
       ctx.save();
       ctx.globalAlpha = 0.92;
@@ -916,6 +1058,21 @@
       ctx.fillText(fmtTime(game.matchTime || 0), W / 2, 55);
       ctx.restore();
 
+      // 練習モード表示（ストック無限）
+      if (game.settings.infiniteStocks) {
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '800 12px "M PLUS Rounded 1c", sans-serif';
+        const label = '練習モード ∞ストック';
+        const lw = ctx.measureText(label).width + 24;
+        ctx.fillStyle = 'rgba(16,10,44,0.66)';
+        rr(ctx, W / 2 - lw / 2, 78, lw, 22, 11); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,227,110,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#ffe36e';
+        ctx.fillText(label, W / 2, 90);
+        ctx.restore();
+      }
+
       // カウントダウン
       if (game.phase === 'countdown') {
         const c = game.countdown;
@@ -1005,7 +1162,7 @@
       ctx.font = '800 17px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
       ctx.fillStyle = '#ffffff';
       let label = f.name;
-      if (f.isCPU) label += '  Lv.' + f.level;
+      if (f.isCPU) label += game.settings.infiniteStocks ? '（練習）' : ('  Lv.' + f.level);
       if (opts && opts.pov === f.id && !f.isCPU) label += '（あなた）';
       ctx.fillText(label, tx, y + 24);
       ctx.font = '700 12px "M PLUS Rounded 1c", sans-serif';
@@ -1013,22 +1170,64 @@
       ctx.fillText(f.char.name + ' ─ ' + f.char.title, tx, y + 42);
 
       // 残機（ストック）
-      for (let s = 0; s < game.settings.stocks; s++) {
-        const alive = s < f.stocks;
-        const sx = side === 0 ? tx + 10 + s * 26 : tx - 10 - s * 26;
-        const sy = y + 64;
+      if (game.settings.infiniteStocks) {
         ctx.save();
-        ctx.translate(sx, sy);
-        if (alive) {
-          ctx.fillStyle = col.main;
-          starPath(ctx, 0, 0, 10.5, 4.6, 5, 0); ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.4; ctx.stroke();
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-2, -2, 2.2, 0, TAU); ctx.fill();
-        } else {
-          ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2;
-          starPath(ctx, 0, 0, 9.5, 4.2, 5, 0); ctx.stroke();
-        }
+        ctx.font = '900 26px "M PLUS Rounded 1c", sans-serif';
+        ctx.textAlign = side === 0 ? 'left' : 'right';
+        ctx.textBaseline = 'middle';
+        const ix2 = side === 0 ? tx + 6 : tx - 6;
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,44,0.85)';
+        ctx.strokeText('∞', ix2, y + 64);
+        ctx.fillStyle = col.main;
+        ctx.fillText('∞', ix2, y + 64);
         ctx.restore();
+      } else {
+        for (let s = 0; s < game.settings.stocks; s++) {
+          const alive = s < f.stocks;
+          const sx = side === 0 ? tx + 10 + s * 26 : tx - 10 - s * 26;
+          const sy = y + 64;
+          ctx.save();
+          ctx.translate(sx, sy);
+          if (alive) {
+            ctx.fillStyle = col.main;
+            starPath(ctx, 0, 0, 10.5, 4.6, 5, 0); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.4; ctx.stroke();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-2, -2, 2.2, 0, TAU); ctx.fill();
+          } else {
+            ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2;
+            starPath(ctx, 0, 0, 9.5, 4.2, 5, 0); ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 状態異常バッジ
+      const st = f.status;
+      if (st && !f.dead) {
+        const ST_DEFS = [
+          ['freeze', '氷結', '#9fe8ff'], ['root', '拘束', '#8fe08f'],
+          ['shock', '感電', '#ffe36e'], ['burn', '燃焼', '#ff9a5c'],
+          ['poison', '毒', '#c79bff'], ['slow', '鈍足', '#8fc6ff'],
+          ['mark', 'マーク', '#ff7a9c']
+        ];
+        let pick = null;
+        for (let i = 0; i < ST_DEFS.length; i++) {
+          if (st[ST_DEFS[i][0]] > 0) { pick = ST_DEFS[i]; break; }
+        }
+        if (pick) {
+          ctx.save();
+          ctx.font = '800 12px "M PLUS Rounded 1c", sans-serif';
+          ctx.textAlign = side === 0 ? 'left' : 'right';
+          ctx.textBaseline = 'middle';
+          const bw = 52;
+          const bx = side === 0 ? tx + 80 : tx - 80;
+          ctx.fillStyle = 'rgba(16,10,44,0.82)';
+          rr(ctx, side === 0 ? bx : bx - bw, y + 55, bw, 19, 9); ctx.fill();
+          ctx.strokeStyle = pick[2]; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = pick[2];
+          ctx.fillText(pick[1], side === 0 ? bx + 9 : bx - 9, y + 65);
+          ctx.restore();
+        }
       }
 
       // ダメージ％

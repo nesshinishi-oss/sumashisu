@@ -14,6 +14,7 @@
     screen: 'home',
     mode: 'cpu',
     cpuLevel: 5,
+    practice: false,
     selectedChar: 'akane',
     playerName: '',
     muted: false,
@@ -44,6 +45,7 @@
   function loadSettings() {
     try {
       state.cpuLevel = Math.min(9, Math.max(1, parseInt(localStorage.getItem('ss_level'), 10) || 5));
+      state.practice = localStorage.getItem('ss_practice') === '1';
       const c = localStorage.getItem('ss_char');
       if (CHAR_IDS.indexOf(c) >= 0) state.selectedChar = c;
       state.playerName = (localStorage.getItem('ss_name') || '').slice(0, 12);
@@ -71,6 +73,11 @@
   function setLevel(lv) {
     state.cpuLevel = Math.min(9, Math.max(1, lv | 0));
     saveSetting('ss_level', state.cpuLevel);
+    updateLevelUI();
+  }
+  function setPractice(on) {
+    state.practice = !!on;
+    saveSetting('ss_practice', state.practice ? '1' : '0');
     updateLevelUI();
   }
   function selectChar(id) {
@@ -371,7 +378,10 @@
       { charId: cpuChar, name: 'CPU', isCPU: true, level: state.cpuLevel }
     ];
     state.ai = new SS.AI(state.cpuLevel, cpuChar);
-    state.game = new SS.Game({ mode: 'local', players: players, countdown: 3.2, onEvent: handleGameEvent });
+    state.game = new SS.Game({
+      mode: 'local', players: players, countdown: 3.2,
+      infiniteStocks: !!state.practice, onEvent: handleGameEvent
+    });
     state.game.onEvent = handleGameEvent;
     go('battle');
     state.renderer.resize();
@@ -478,11 +488,16 @@
     const g = state.game;
     const a = state.input.getState();
     let b;
-    try {
-      b = state.ai.think(g.fighters[1], g.fighters[0], g);
-    } catch (e) {
-      reportRuntimeError(e, 'CPU思考');
+    if (state.practice) {
+      // 練習モードでは相手は動かない
       b = Object.assign({}, EMPTY_INPUT);
+    } else {
+      try {
+        b = state.ai.think(g.fighters[1], g.fighters[0], g);
+      } catch (e) {
+        reportRuntimeError(e, 'CPU思考');
+        b = Object.assign({}, EMPTY_INPUT);
+      }
     }
     const ev = g.step([a, b]);
     g.handleEvents(ev);
@@ -586,6 +601,12 @@
 
     // ホーム → 選択
     on('btn-go-select', 'click', function () { SS.Audio.sfx('select'); go('select'); });
+    const togglePractice = function () {
+      setPractice(!state.practice);
+      SS.Audio.unlock(); SS.Audio.sfx(state.practice ? 'select' : 'back');
+    };
+    on('btn-practice-home', 'click', togglePractice);
+    on('btn-practice-select', 'click', togglePractice);
     const roster = $('roster-grid');
     if (roster) roster.addEventListener('click', function (e) {
       const b = e.target.closest ? e.target.closest('[data-pick-char]') : null;
@@ -741,6 +762,10 @@
     root.addEventListener('resize', function () {
       if (state.renderer) state.renderer.resize();
       resizeBackdrop();
+      if (state.screen === 'select') {
+        const prev = $('select-preview');
+        if (prev) SS.UI.drawSelectPreview(prev, state.selectedChar);
+      }
     });
     root.addEventListener('orientationchange', function () {
       setTimeout(function () {
@@ -886,24 +911,12 @@
       updateBattleNet(now);
       return;
     }
-    // リザルトは背景を固定し、勝者プレビューだけ更新する
-    if (state.screen === 'result') {
-      if (now - lastIdleDraw < 30) return;
-      lastIdleDraw = now;
-      if (state.result) {
-        const rp = $('result-preview');
-        if (rp) SS.UI.drawResultPreview(rp, rp._charId || state.selectedChar, t);
-      }
-      return;
-    }
+    // リザルトは背景・プレビューとも静止画のまま（再描画しない）
+    if (state.screen === 'result') return;
     // ホームなどの装飾描画は 30fps に抑えて負荷を下げる
     if (now - lastIdleDraw < 30) return;
     lastIdleDraw = now;
     drawBackdrop(t);
-
-    if (state.screen === 'select') {
-      SS.UI.drawSelectPreview($('select-preview'), state.selectedChar, t);
-    }
   }
 
   function reportRuntimeError(err, where) {
@@ -1002,7 +1015,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217i');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217j');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

@@ -17,24 +17,15 @@
    * atkCd    : 攻撃後に次を狙えるまでの余裕（秒）
    * ---------- 攻撃 ---------- */
   const PARAMS = [
-    // Lv1
-    { atkCd: 0.72, atkProb: 0.82, skip: 0.34, spProb: 0.03, projProb: 0.08, projCd: 1.75, jumpProb: 0.035, jumpCd: 1.45, di: 0.05, rec: 0.66, recDelay: 0.24, guardAtk: 0.48, react: 0.17, evade: 0.22, punish: 0.28 },
-    // Lv2
-    { atkCd: 0.63, atkProb: 0.85, skip: 0.30, spProb: 0.04, projProb: 0.12, projCd: 1.62, jumpProb: 0.045, jumpCd: 1.36, di: 0.11, rec: 0.74, recDelay: 0.21, guardAtk: 0.54, react: 0.14, evade: 0.32, punish: 0.38 },
-    // Lv3
-    { atkCd: 0.55, atkProb: 0.88, skip: 0.26, spProb: 0.05, projProb: 0.16, projCd: 1.50, jumpProb: 0.05, jumpCd: 1.28, di: 0.19, rec: 0.82, recDelay: 0.18, guardAtk: 0.60, react: 0.11, evade: 0.42, punish: 0.48 },
-    // Lv4
-    { atkCd: 0.47, atkProb: 0.91, skip: 0.22, spProb: 0.065, projProb: 0.20, projCd: 1.38, jumpProb: 0.06, jumpCd: 1.18, di: 0.29, rec: 0.89, recDelay: 0.15, guardAtk: 0.68, react: 0.08, evade: 0.52, punish: 0.58 },
-    // Lv5: ふつう
-    { atkCd: 0.40, atkProb: 0.94, skip: 0.18, spProb: 0.08, projProb: 0.24, projCd: 1.25, jumpProb: 0.07, jumpCd: 1.08, di: 0.41, rec: 0.95, recDelay: 0.12, guardAtk: 0.76, react: 0.055, evade: 0.62, punish: 0.68 },
-    // Lv6
-    { atkCd: 0.33, atkProb: 0.96, skip: 0.15, spProb: 0.10, projProb: 0.29, projCd: 1.12, jumpProb: 0.08, jumpCd: 0.98, di: 0.55, rec: 0.98, recDelay: 0.09, guardAtk: 0.84, react: 0.038, evade: 0.72, punish: 0.78 },
-    // Lv7
-    { atkCd: 0.27, atkProb: 0.98, skip: 0.12, spProb: 0.12, projProb: 0.34, projCd: 1.00, jumpProb: 0.09, jumpCd: 0.88, di: 0.69, rec: 0.995, recDelay: 0.065, guardAtk: 0.91, react: 0.024, evade: 0.82, punish: 0.86 },
-    // Lv8
-    { atkCd: 0.21, atkProb: 0.99, skip: 0.09, spProb: 0.14, projProb: 0.39, projCd: 0.88, jumpProb: 0.10, jumpCd: 0.80, di: 0.83, rec: 1.00, recDelay: 0.045, guardAtk: 0.96, react: 0.014, evade: 0.92, punish: 0.94 },
-    // Lv9: さいきょう
-    { atkCd: 0.16, atkProb: 1.00, skip: 0.06, spProb: 0.16, projProb: 0.44, projCd: 0.76, jumpProb: 0.11, jumpCd: 0.72, di: 0.95, rec: 1.00, recDelay: 0.03, guardAtk: 1.00, react: 0.008, evade: 1.00, punish: 1.00 }
+    /* Lv1 */ { atkCd: 1.85, atkProb: 0.3, skip: 0.9, spProb: 0.0, projProb: 0.02, projCd: 4.2, jumpProb: 0.004, jumpCd: 3.2, di: 0.0, rec: 0.25, recDelay: 0.8, guardAtk: 0.08, react: 0.55, evade: 0.03, punish: 0.02 },
+    /* Lv2 */ { atkCd: 1.59, atkProb: 0.408, skip: 0.771, spProb: 0.025, projProb: 0.085, projCd: 3.671, jumpProb: 0.02, jumpCd: 2.819, di: 0.146, rec: 0.365, recDelay: 0.682, guardAtk: 0.221, react: 0.467, evade: 0.179, punish: 0.171 },
+    /* Lv3 */ { atkCd: 1.34, atkProb: 0.511, skip: 0.646, spProb: 0.048, projProb: 0.147, projCd: 3.161, jumpProb: 0.036, jumpCd: 2.451, di: 0.287, rec: 0.477, recDelay: 0.567, guardAtk: 0.358, react: 0.386, evade: 0.323, punish: 0.316 },
+    /* Lv4 */ { atkCd: 1.099, atkProb: 0.611, skip: 0.527, spProb: 0.071, projProb: 0.207, projCd: 2.672, jumpProb: 0.051, jumpCd: 2.098, di: 0.422, rec: 0.583, recDelay: 0.458, guardAtk: 0.489, react: 0.309, evade: 0.461, punish: 0.455 },
+    /* Lv5 */ { atkCd: 0.871, atkProb: 0.706, skip: 0.413, spProb: 0.093, projProb: 0.263, projCd: 2.206, jumpProb: 0.065, jumpCd: 1.763, di: 0.551, rec: 0.685, recDelay: 0.354, guardAtk: 0.613, react: 0.236, evade: 0.592, punish: 0.588 },
+    /* Lv6 */ { atkCd: 0.656, atkProb: 0.795, skip: 0.307, spProb: 0.113, projProb: 0.317, projCd: 1.769, jumpProb: 0.079, jumpCd: 1.448, di: 0.671, rec: 0.78, recDelay: 0.256, guardAtk: 0.73, react: 0.167, evade: 0.715, punish: 0.712 },
+    /* Lv7 */ { atkCd: 0.459, atkProb: 0.876, skip: 0.208, spProb: 0.132, projProb: 0.366, projCd: 1.368, jumpProb: 0.091, jumpCd: 1.158, di: 0.782, rec: 0.867, recDelay: 0.166, guardAtk: 0.837, react: 0.104, evade: 0.829, punish: 0.827 },
+    /* Lv8 */ { atkCd: 0.286, atkProb: 0.948, skip: 0.122, spProb: 0.148, projProb: 0.409, projCd: 1.016, jumpProb: 0.102, jumpCd: 0.904, di: 0.879, rec: 0.944, recDelay: 0.087, guardAtk: 0.932, react: 0.048, evade: 0.928, punish: 0.927 },
+    /* Lv9 */ { atkCd: 0.16, atkProb: 1.0, skip: 0.06, spProb: 0.16, projProb: 0.44, projCd: 0.76, jumpProb: 0.11, jumpCd: 0.72, di: 0.95, rec: 1.0, recDelay: 0.03, guardAtk: 1.0, react: 0.008, evade: 1.0, punish: 1.0 }
   ];
 
   /* ---- 技データから間合いの目安を計算（キャラごとにキャッシュ） ---- */
@@ -228,7 +219,7 @@
       const safeLunge = targetX > STAGE.x1 + 20 && targetX < STAGE.x2 - 20;
       const killPct = 88 + (opp.char.stats.weight - 84) * 0.5;
       const wantKill = opp.percent >= killPct;
-      let useK = Math.random() < p.spProb + (preferK ? 0.28 : 0) + (wantKill ? 0.3 + 0.45 * lvlT : 0);
+      let useK = Math.random() < p.spProb + (preferK ? 0.28 * lvlT : 0) + (wantKill ? 0.1 + 0.65 * lvlT : 0);
       if (dy < -86) useK = Math.random() < 0.15;
       if (useK && safeLunge) {
         this.hold(dirToOpp);
@@ -308,7 +299,7 @@
       const ainfo = this.atkInfo;
 
       const oppStun = opp.state === 'hitstun';
-      if (oppStun && !this.oppWasHitstun) this.chaseHit = Math.random() < 0.62 + 0.38 * lvlT;
+      if (oppStun && !this.oppWasHitstun) this.chaseHit = Math.random() < 0.25 + 0.75 * lvlT;
       this.oppWasHitstun = oppStun;
       const oppLanding = opp.state === 'landing';
       if (oppLanding && !this.oppWasLanding) this.punishRoll = Math.random() < p.punish;
@@ -540,7 +531,7 @@
         if (this.evadeJumpT > 0) {
           // 回避ジャンプ中：安全圏で追撃、それ以外はドリフト指定に従う
           const r = this.myReach;
-          const airReach = this.t * 14 + 72 + (theme === 'garnet' ? 8 : 0);
+          const airReach = 46 + this.t * 40 + (theme === 'garnet' ? 8 : 0);
           const vertOk = dy > -105 && dy < 86;
           if (this.attackCd <= 0 && adx < airReach && vertOk && (this.punishT > 0 || oppStun)) {
             const canF = me.x + dirToOpp * 165 > STAGE.x1 - 6 && me.x + dirToOpp * 165 < STAGE.x2 + 6;
@@ -565,7 +556,7 @@
           return;
         }
         // 空中攻撃の判定
-        const airReach = 72 + this.t * 14 + (theme === 'garnet' ? 8 : 0);
+        const airReach = 46 + this.t * 40 + (theme === 'garnet' ? 8 : 0);
         const vertOk = dy > -105 && dy < 88;
         if (this.attackCd <= 0 && adx < airReach && vertOk && opp.y < STAGE.y + 30) {
           if (oppStun && this.chaseHit && Math.random() < 0.9) {
@@ -749,7 +740,7 @@
       const p = this.p;
       const theme = me.char.id;
       const canForward = me.x + dirToOpp * 165 > STAGE.x1 - 6 && me.x + dirToOpp * 165 < STAGE.x2 + 6;
-      const canK = canForward && Math.random() < p.spProb + 0.08;
+      const canK = canForward && Math.random() < p.spProb + 0.08 * this.t;
       if (canK) {
         this.hold(dirToOpp);
         if (this.press('k')) { this.attackCd = p.atkCd; return true; }

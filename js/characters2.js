@@ -151,8 +151,8 @@
       const p = proj({ ox: R - 12, oy: -52 }, k.proj || {});
       return mv({
         name: names[6], pose: 'cast', dur: du(k.dur || 0.50), drift: 0.25,
-        events: [{ t: du(0.13), type: 'cast' }, { t: du(0.14), type: 'recoil', vx: -(k.recoil != null ? k.recoil : 50) }],
-        spawns: [{ t: du(k.t != null ? k.t : 0.16), proj: p }]
+        events: [{ t: du(0.03), type: 'cast' }, { t: du(0.04), type: 'recoil', vx: -(k.recoil != null ? k.recoil : 50) }],
+        spawns: [{ t: du(k.t != null ? k.t : 0.04), proj: p }]
       });
     })();
 
@@ -192,11 +192,11 @@
       const k = cfg.kGB || {};
       const sp = [];
       if (k.proj) {
-        sp.push({ t: du(k.t != null ? k.t : 0.16), proj: proj({ ox: -(R - 10), oy: -50, speed: 500, dir: -1, w: 34, h: 34, life: 0.82, damage: 6, angle: 34, bkb: 290, kbg: 3.2 }, k.proj) });
+        sp.push({ t: du(k.t != null ? k.t : 0.05), proj: proj({ ox: -(R - 10), oy: -50, speed: 500, dir: -1, w: 34, h: 34, life: 0.82, damage: 6, angle: 34, bkb: 290, kbg: 3.2 }, k.proj) });
       }
       return mv({
         name: names[8], pose: 'spin', dur: du(k.dur || 0.49), drift: 0.1,
-        events: [{ t: du(0.12), type: 'cast' }],
+        events: [{ t: du(0.03), type: 'cast' }],
         hitboxes: [hit(0.11, 0.20, -(R - 4), -48, k.w || 82, k.h || 72,
           k.dmg != null ? k.dmg : 10, k.angle != null ? k.angle : 44,
           335, 6.1, { group: 'h0', dir: -1, effect: k.effect || E })],
@@ -221,8 +221,8 @@
         const p = proj({ ox: 40, oy: -52, speed: 520, vAngle: -24, w: 34, h: 34, life: 0.9, damage: 8, angle: 42, bkb: 300, kbg: 4.2, gravity: 220 }, k.proj);
         return mv({
           name: names[10], pose: 'cast', dur: du(k.dur || 0.45), drift: 0.7, landingLag: du(0.10),
-          events: [{ t: du(0.10), type: 'lift', vy: k.lift != null ? k.lift : -75 }, { t: du(0.12), type: 'cast' }],
-          spawns: [{ t: du(0.14), proj: p }]
+          events: [{ t: du(0.06), type: 'lift', vy: k.lift != null ? k.lift : -75 }, { t: du(0.08), type: 'cast' }],
+          spawns: [{ t: du(0.05), proj: p }]
         });
       }
       return mv({
@@ -242,8 +242,8 @@
         const p = proj({ ox: -(R - 12), oy: -48, speed: 500, vAngle: 0, dir: -1, w: 34, h: 34, life: 0.82, damage: 7, angle: 36, bkb: 295, kbg: 3.6 }, k.proj);
         return mv({
           name: names[11], pose: 'cast', dur: du(k.dur || 0.45), drift: 0.7, landingLag: du(0.10),
-          events: [{ t: du(0.07), type: 'lift', vy: k.lift != null ? k.lift : -80 }, { t: du(0.12), type: 'cast' }],
-          spawns: [{ t: du(0.14), proj: p }]
+          events: [{ t: du(0.04), type: 'lift', vy: k.lift != null ? k.lift : -80 }, { t: du(0.08), type: 'cast' }],
+          spawns: [{ t: du(0.05), proj: p }]
         });
       }
       return mv({
@@ -619,10 +619,10 @@
       custom: {
         k_ground: mv({
           name: 'ツインギア', pose: 'cast', dur: 0.62, drift: 0.2,
-          events: [{ t: 0.12, type: 'cast' }, { t: 0.30, type: 'cast' }],
+          events: [{ t: 0.03, type: 'cast' }, { t: 0.22, type: 'cast' }],
           spawns: [
-            { t: 0.14, proj: { kind: 'gear', ox: 56, oy: -56, speed: 430, vAngle: 0, w: 46, h: 46, life: 1.0, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } },
-            { t: 0.32, proj: { kind: 'gear', ox: 56, oy: -34, speed: 470, vAngle: 6, w: 42, h: 42, life: 0.95, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } }
+            { t: 0.04, proj: { kind: 'gear', ox: 56, oy: -56, speed: 430, vAngle: 0, w: 46, h: 46, life: 1.0, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } },
+            { t: 0.24, proj: { kind: 'gear', ox: 56, oy: -34, speed: 470, vAngle: 6, w: 42, h: 42, life: 0.95, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } }
           ]
         })
       }
@@ -785,9 +785,134 @@
     range: 62, projectileMove: 'k_ground', projRange: 520
   };
 
+
+  /* ---------------------------------------------------------
+   *  追加16人の技の追加効果（状態異常・特殊弾・特殊移動）
+   * --------------------------------------------------------- */
+  const TRAITS = {
+    yuki: {
+      k_ground: { status: { type: 'freeze', dur: 0.7 } },
+      kGF: { status: { type: 'slow', dur: 1.0 } },
+      kGB: { status: { type: 'freeze', dur: 0.5 } },
+      kAB: { status: { type: 'freeze', dur: 0.5 } },
+      l: { status: { type: 'slow', dur: 1.0 } }
+    },
+    raika: {
+      k_ground: { status: { type: 'shock', dur: 0.55 } },
+      kGF: { status: { type: 'shock', dur: 0.5 } },
+      kGB: { status: { type: 'shock', dur: 0.45 } },
+      kAF: { status: { type: 'shock', dur: 0.5 } },
+      l: { status: { type: 'shock', dur: 0.6 } }
+    },
+    marin: {
+      k_ground: { status: { type: 'slow', dur: 1.2 } },
+      kGF: { status: { type: 'slow', dur: 1.0 } },
+      kGB: { status: { type: 'slow', dur: 1.0 } },
+      kAB: { status: { type: 'slow', dur: 1.0 } },
+      l: { status: { type: 'slow', dur: 1.0 } }
+    },
+    kanade: {
+      k_ground: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 650 } },
+      kGB: { status: { type: 'mark', dur: 1.8 }, proj: { homing: 500 } },
+      kAF: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 600 } },
+      kAB: { status: { type: 'mark', dur: 1.8 } },
+      l: { status: { type: 'mark', dur: 1.8 } }
+    },
+    lumina: {
+      k_ground: { status: { type: 'mark', dur: 2.2 }, proj: { pierce: true } },
+      kGF: { status: { type: 'mark', dur: 1.8 } },
+      kAB: { status: { type: 'mark', dur: 1.8 } },
+      l: { status: { type: 'mark', dur: 2.0 } }
+    },
+    nox: {
+      k_ground: { status: { type: 'mark', dur: 1.8 } },
+      kGF: { teleport: { t: 0.09, dx: 110 }, invuln: { t0: 0.06, t1: 0.16 }, status: { type: 'mark', dur: 1.8 } },
+      kGB: { teleport: { t: 0.07, dx: -120 }, invuln: { t0: 0.05, t1: 0.14 }, status: { type: 'mark', dur: 1.6 } },
+      l: { status: { type: 'mark', dur: 1.8 } }
+    },
+    flora: {
+      k_ground: { status: { type: 'poison', dur: 2.2, dps: 1.8 } },
+      kGF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
+      kGB: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
+      kAB: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
+      l: { status: { type: 'poison', dur: 2.0, dps: 1.6 } }
+    },
+    archer: {
+      k_ground: { status: { type: 'mark', dur: 2.2 }, proj: { pierce: true, speed: 860 } },
+      kGB: { status: { type: 'mark', dur: 1.8 }, proj: { pierce: true } },
+      kAF: { status: { type: 'mark', dur: 2.0 } },
+      kAB: { status: { type: 'mark', dur: 1.8 } },
+      l: { status: { type: 'mark', dur: 1.8 } }
+    },
+    lin: {
+      k_ground: { status: { type: 'shock', dur: 0.45 }, proj: { pierce: true } },
+      kGF: { status: { type: 'shock', dur: 0.4 } },
+      kGB: { status: { type: 'shock', dur: 0.45 } },
+      kAF: { status: { type: 'shock', dur: 0.45 } },
+      l: { status: { type: 'shock', dur: 0.5 } }
+    },
+    prima: {
+      k_ground: {
+        status: { type: 'burn', dur: 1.4, dps: 1.8 },
+        addSpawns: [
+          { t: 0.05, proj: { kind: 'fan', ox: 56, oy: -54, speed: 480, vAngle: 14, w: 40, h: 40, life: 0.95, damage: 5, angle: 34, bkb: 285, kbg: 3.2, wobble: 14 } },
+          { t: 0.05, proj: { kind: 'fan', ox: 56, oy: -46, speed: 480, vAngle: -14, w: 40, h: 40, life: 0.95, damage: 5, angle: 34, bkb: 285, kbg: 3.2, wobble: 14 } }
+        ]
+      },
+      kGB: { status: { type: 'burn', dur: 1.2, dps: 1.6 } },
+      kAB: { status: { type: 'burn', dur: 1.2, dps: 1.6 } },
+      l: { status: { type: 'burn', dur: 1.4, dps: 1.8 } }
+    },
+    chrono: {
+      k_ground: { status: { type: 'slow', dur: 1.0 } },
+      kGB: { status: { type: 'slow', dur: 0.9 } },
+      kAF: { status: { type: 'slow', dur: 0.9 } },
+      kAB: { status: { type: 'slow', dur: 0.9 } },
+      l: { status: { type: 'slow', dur: 1.0 } }
+    },
+    noa: {
+      k_ground: { status: { type: 'slow', dur: 1.0 }, proj: { pull: 520, pullRange: 300 } },
+      kGB: { status: { type: 'slow', dur: 0.9 }, proj: { pull: 420, pullRange: 260 } },
+      kAB: { status: { type: 'slow', dur: 0.9 }, proj: { pull: 420, pullRange: 260 } },
+      l: { status: { type: 'slow', dur: 0.9 } }
+    },
+    titania: {
+      k_ground: { status: { type: 'root', dur: 0.65 }, proj: { pierce: true } },
+      kGF: { status: { type: 'root', dur: 0.45 } },
+      kAB: { status: { type: 'root', dur: 0.5 } },
+      l: { status: { type: 'root', dur: 0.5 } }
+    },
+    giselle: {
+      k_ground: { status: { type: 'poison', dur: 2.6, dps: 2.2 }, proj: { speed: 360, life: 1.5, rehit: 0.55, pierce: true, w: 56, h: 56, gravity: 60 } },
+      kGF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
+      kGB: { status: { type: 'poison', dur: 2.2, dps: 2.0 }, proj: { rehit: 0.6, pierce: true, life: 1.1 } },
+      kAF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
+      kAB: { status: { type: 'poison', dur: 2.2, dps: 2.0 }, proj: { rehit: 0.6, pierce: true, life: 1.1 } },
+      l: { status: { type: 'poison', dur: 2.2, dps: 2.0 } }
+    },
+    kagura: {
+      k_ground: {
+        status: { type: 'slow', dur: 1.2 },
+        addSpawns: [
+          { t: 0.05, proj: { kind: 'umbrella', ox: 56, oy: -60, speed: 620, vAngle: -10, w: 34, h: 34, life: 0.95, damage: 5, angle: 38, bkb: 300, kbg: 3.4 } },
+          { t: 0.05, proj: { kind: 'umbrella', ox: 56, oy: -40, speed: 620, vAngle: 10, w: 34, h: 34, life: 0.95, damage: 5, angle: 38, bkb: 300, kbg: 3.4 } }
+        ]
+      },
+      kGB: { status: { type: 'slow', dur: 1.0 } },
+      kAB: { status: { type: 'slow', dur: 1.0 } },
+      l: { status: { type: 'slow', dur: 1.0 } }
+    },
+    mira: {
+      k_ground: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 700 } },
+      kGB: { status: { type: 'mark', dur: 1.6 }, proj: { homing: 500 } },
+      kAB: { status: { type: 'mark', dur: 1.6 }, proj: { homing: 500 } },
+      l: { status: { type: 'mark', dur: 1.8 } }
+    }
+  };
   /* ---- 登録 ---- */
   const extras = [yuki, raika, marin, kanade, lumina, nox, flora, archer, lin, prima, chrono, noa, titania, giselle, kagura, mira];
   extras.forEach(function (c) {
+    if (SS.applyMoveTrait) SS.applyMoveTrait(c, TRAITS[c.id]);
     SS.CHARACTERS.push(c);
     SS.CHAR_BY_ID[c.id] = c;
   });

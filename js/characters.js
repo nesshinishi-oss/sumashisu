@@ -91,9 +91,9 @@
       }),
       k_ground: mv({
         name: '紅蓮弾', pose: 'cast', dur: 0.50, drift: 0.25,
-        events: [{ t: 0.14, type: 'cast' }, { t: 0.14, type: 'recoil', vx: -70 }],
+        events: [{ t: 0.04, type: 'cast' }, { t: 0.04, type: 'recoil', vx: -70 }],
         spawns: [{
-          t: 0.15,
+          t: 0.04,
           proj: { kind: 'fireball', ox: 46, oy: -52, speed: 640, vAngle: 0, w: 36, h: 36, life: 1.15, damage: 7, angle: 28, bkb: 285, kbg: 3.2 }
         }]
       }),
@@ -107,12 +107,12 @@
       }),
       k_ground_back: mv({
         name: '焼野原', pose: 'spin', dur: 0.50, drift: 0.1,
-        events: [{ t: 0.14, type: 'cast' }],
+        events: [{ t: 0.08, type: 'cast' }],
         hitboxes: [
           { t0: 0.11, t1: 0.20, x: -54, y: -46, w: 74, h: 66, damage: 10, angle: 42, bkb: 335, kbg: 6.0, dir: -1 }
         ],
         spawns: [{
-          t: 0.17,
+          t: 0.09,
           proj: { kind: 'fireball', ox: -40, oy: -30, speed: 500, vAngle: 0, dir: -1, w: 34, h: 32, life: 0.75, damage: 6, angle: 32, bkb: 280, kbg: 3.0 }
         }]
       }),
@@ -161,7 +161,7 @@
     theme: 'wind',
     colors: { main: '#2fe0a3', sub: '#fff1a8', dark: '#0e6b58', light: '#dcfff3', glow: '#7dffd2', skin: '#ffe2ce', hair: '#55e6b6', hair2: '#a8ffdf' },
     stats: {
-      weight: 84, runSpeed: 462, airSpeed: 392, jumpVel: 885, airJumpVel: 835,
+      weight: 84, airJumps: 2, runSpeed: 462, airSpeed: 392, jumpVel: 885, airJumpVel: 835,
       gravity: 2200, fallSpeed: 1010, hurtW: 34, hurtH: 78, height: 78
     },
     glyph: ['最速', '手数', '緊急回避力'],
@@ -210,9 +210,9 @@
       }),
       k_ground: mv({
         name: '風のブーメラン', pose: 'cast', dur: 0.48, drift: 0.25,
-        events: [{ t: 0.12, type: 'cast' }],
+        events: [{ t: 0.03, type: 'cast' }],
         spawns: [{
-          t: 0.14,
+          t: 0.04,
           proj: { kind: 'boomerang', ox: 42, oy: -50, speed: 590, vAngle: 0, w: 44, h: 48, life: 1.25, damage: 6, angle: 35, bkb: 285, kbg: 3.0, boomDelay: 0.38, boomTime: 0.9 }
         }]
       }),
@@ -233,7 +233,7 @@
           { t0: 0.09, t1: 0.19, x: -54, y: -50, w: 80, h: 74, damage: 9, angle: 45, bkb: 325, kbg: 5.7, dir: -1, effect: 'kick' }
         ],
         spawns: [{
-          t: 0.12,
+          t: 0.07,
           proj: { kind: 'windblade', ox: -38, oy: -46, speed: 470, vAngle: 0, dir: -1, w: 44, h: 50, life: 0.5, damage: 5, angle: 35, bkb: 290, kbg: 3.5 }
         }]
       }),
@@ -256,7 +256,7 @@
         name: '真空刃', pose: 'cast', dur: 0.42, drift: 0.65, landingLag: 0.09,
         events: [{ t: 0.06, type: 'lift', vy: -90 }, { t: 0.11, type: 'cast' }],
         spawns: [{
-          t: 0.12,
+          t: 0.07,
           proj: { kind: 'windblade', ox: -36, oy: -46, speed: 550, vAngle: 0, dir: -1, w: 48, h: 54, life: 0.58, damage: 6, angle: 35, bkb: 295, kbg: 3.6 }
         }]
       }),
@@ -334,9 +334,9 @@
       }),
       k_ground: mv({
         name: 'スターショット', pose: 'cast', dur: 0.50, drift: 0.25,
-        events: [{ t: 0.15, type: 'cast' }],
+        events: [{ t: 0.04, type: 'cast' }],
         spawns: [{
-          t: 0.18,
+          t: 0.05,
           proj: { kind: 'star', ox: 46, oy: -52, speed: 700, vAngle: 0, w: 36, h: 38, life: 1.2, damage: 6, angle: 32, bkb: 280, kbg: 3.1, wobble: 26 }
         }]
       }),
@@ -359,7 +359,7 @@
           { t0: 0.10, t1: 0.20, x: -52, y: -48, w: 86, h: 80, damage: 10, angle: 48, bkb: 335, kbg: 6.0, dir: -1, effect: 'burst' }
         ],
         spawns: [{
-          t: 0.14,
+          t: 0.08,
           proj: { kind: 'star', ox: -42, oy: -48, speed: 530, vAngle: 0, dir: -1, w: 34, h: 36, life: 0.8, damage: 5, angle: 35, bkb: 295, kbg: 3.4, wobble: 18 }
         }]
       }),
@@ -372,9 +372,9 @@
       }),
       k_air_forward: mv({
         name: '流星の矢', pose: 'cast', dur: 0.45, drift: 0.7, landingLag: 0.10,
-        events: [{ t: 0.11, type: 'lift', vy: -80 }, { t: 0.12, type: 'cast' }],
+        events: [{ t: 0.07, type: 'lift', vy: -80 }, { t: 0.08, type: 'cast' }],
         spawns: [{
-          t: 0.14,
+          t: 0.09,
           proj: { kind: 'meteor', ox: 42, oy: -52, speed: 510, vAngle: -28, w: 38, h: 40, life: 1.0, damage: 8, angle: 50, bkb: 305, kbg: 4.7, gravity: 680 }
         }]
       }),
@@ -382,7 +382,7 @@
         name: 'ミルキーウェイ', pose: 'spin', dur: 0.44, drift: 0.7, landingLag: 0.10,
         events: [{ t: 0.08, type: 'lift', vy: -80 }, { t: 0.12, type: 'cast' }],
         spawns: [{
-          t: 0.14,
+          t: 0.09,
           proj: { kind: 'star', ox: -38, oy: -48, speed: 500, vAngle: 0, dir: -1, w: 38, h: 40, life: 0.85, damage: 7, angle: 40, bkb: 305, kbg: 4.4, wobble: 22 }
         }]
       }),
@@ -458,12 +458,12 @@
       }),
       k_ground: mv({
         name: 'アースクエイク', pose: 'slam', dur: 0.60, drift: 0.05,
-        events: [{ t: 0.21, type: 'slam' }],
+        events: [{ t: 0.06, type: 'slam' }],
         hitboxes: [
-          { t0: 0.20, t1: 0.28, x: 46, y: -28, w: 72, h: 54, damage: 8, angle: 60, bkb: 335, kbg: 4.5, effect: 'slam' }
+          { t0: 0.06, t1: 0.15, x: 46, y: -28, w: 72, h: 54, damage: 8, angle: 60, bkb: 335, kbg: 4.5, effect: 'slam' }
         ],
         spawns: [{
-          t: 0.22,
+          t: 0.06,
           proj: { kind: 'shockwave', ox: 50, oy: 0, speed: 520, vAngle: 0, w: 58, h: 68, life: 0.75, damage: 9, angle: 48, bkb: 340, kbg: 5.9 }
         }]
       }),
@@ -478,12 +478,12 @@
       }),
       k_ground_back: mv({
         name: 'グランドバック', pose: 'spin', dur: 0.58, drift: 0.05,
-        events: [{ t: 0.19, type: 'slam' }],
+        events: [{ t: 0.06, type: 'slam' }],
         hitboxes: [
-          { t0: 0.16, t1: 0.26, x: -56, y: -44, w: 84, h: 80, damage: 11, angle: 45, bkb: 355, kbg: 6.5, dir: -1, effect: 'slam' }
+          { t0: 0.07, t1: 0.16, x: -56, y: -44, w: 84, h: 80, damage: 11, angle: 45, bkb: 355, kbg: 6.5, dir: -1, effect: 'slam' }
         ],
         spawns: [{
-          t: 0.20,
+          t: 0.06,
           proj: { kind: 'shockwave', ox: -48, oy: 0, speed: 470, vAngle: 0, dir: -1, w: 56, h: 66, life: 0.65, damage: 8, angle: 48, bkb: 335, kbg: 5.3 }
         }]
       }),
@@ -535,6 +535,92 @@
   byId.mint.projRange = 520;
   byId.sora.projRange = 600;
   byId.garnet.projRange = 330;
+
+
+  /* ---------------------------------------------------------
+   *  技の追加効果（状態異常・特殊弾・特殊移動）付与ヘルパー
+   * --------------------------------------------------------- */
+  SS.applyMoveTrait = function (char, trait) {
+    if (!char || !trait || !char.moves) return;
+    const copyProj = function (sp, i) {
+      const out = Object.assign({}, sp);
+      out.proj = Object.assign({}, sp.proj || {});
+      if (i != null) out.index = i;
+      return out;
+    };
+    Object.keys(trait).forEach(function (key) {
+      const t = trait[key];
+      if (!t) return;
+      const targets = key === '*' ? Object.keys(char.moves) : [key];
+      targets.forEach(function (mk) {
+        const mv = char.moves[mk];
+        if (!mv) return;
+        if (t.addSpawns) {
+          const base = (mv.spawns || []).length;
+          mv.spawns = (mv.spawns || []).concat(t.addSpawns.map(function (sp, i) {
+            return copyProj(sp, base + i);
+          }));
+          mv.spawns.sort(function (a, b) { return a.t - b.t; });
+          mv.spawns.forEach(function (sp, i) { sp.index = i; });
+        }
+        if (t.spawns) {
+          mv.spawns = t.spawns.map(function (sp, i) { return copyProj(sp, i); });
+        }
+        if (t.proj) {
+          (mv.spawns || []).forEach(function (sp) {
+            if (sp.proj) Object.assign(sp.proj, t.proj);
+          });
+        }
+        if (t.hit) {
+          (mv.hitboxes || []).forEach(function (hb) { Object.assign(hb, t.hit); });
+        }
+        if (t.move) Object.assign(mv, t.move);
+        if (t.teleport) mv.teleport = Object.assign({}, mv.teleport || {}, t.teleport);
+        if (t.invuln) mv.invuln = Object.assign({}, mv.invuln || {}, t.invuln);
+        if (t.armor) mv.armor = Object.assign({}, mv.armor || {}, t.armor);
+        if (t.status) {
+          const st = Object.assign({}, t.status);
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.status = Object.assign({}, st, hb.status || {});
+          });
+          (mv.spawns || []).forEach(function (sp) {
+            if (sp.proj) sp.proj.status = Object.assign({}, st, sp.proj.status || {});
+          });
+        }
+      });
+    });
+  };
+
+  const TRAITS = {
+    akane: {
+      k_ground: { status: { type: 'burn', dur: 1.6, dps: 2.0 } },
+      k_ground_forward: { status: { type: 'burn', dur: 1.6, dps: 2.0 } },
+      k_ground_back: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
+      k_air: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
+      k_air_forward: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
+      k_air_back: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
+      l: { status: { type: 'burn', dur: 1.6, dps: 2.0 } }
+    },
+    mint: {
+      k_ground: { status: { type: 'slow', dur: 0.9 } },
+      k_ground_back: { status: { type: 'slow', dur: 0.8 } },
+      k_air_back: { status: { type: 'slow', dur: 0.8 } },
+      l: { status: { type: 'slow', dur: 0.9 } }
+    },
+    sora: {
+      k_ground: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 900 } },
+      k_ground_forward: { invuln: { t0: 0.08, t1: 0.18 } },
+      k_air_forward: { status: { type: 'mark', dur: 1.8 } },
+      k_air_back: { status: { type: 'mark', dur: 1.8 } },
+      l: { status: { type: 'mark', dur: 2.0 } }
+    },
+    garnet: {
+      k_ground: { status: { type: 'root', dur: 0.8 }, proj: { pierce: true } },
+      k_ground_back: { status: { type: 'root', dur: 0.7 }, proj: { pierce: true } },
+      l: { status: { type: 'root', dur: 0.6 } }
+    }
+  };
+  list.forEach(function (c) { SS.applyMoveTrait(c, TRAITS[c.id]); });
 
   SS.CHARACTERS = list;
   SS.CHAR_BY_ID = byId;

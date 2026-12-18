@@ -492,61 +492,54 @@
   };
 
   /* ---------------------------------------------------------
-   *  DOM 内の .js-sprite キャンバスをまとめてアニメーション
+   *  DOM 内の .js-sprite キャンバスを静止画として描く
+   *  （メニュー画面ではアニメーションさせず、1 回だけ描画して負荷を抑える）
    * --------------------------------------------------------- */
-  const previewState = { items: [], raf: 0, running: false };
+  const STATIC_PREVIEW_T = 0.42;
+
+  function drawStaticPreview(cv, dpr) {
+    const charId = cv.getAttribute('data-char');
+    if (!charId || !SS.CHAR_BY_ID[charId]) return;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    const key = [
+      charId, cv.getAttribute('data-cycle') || '', cv.getAttribute('data-facing') || '',
+      cv.getAttribute('data-scale') || '', cv.getAttribute('data-basey') || '',
+      cv.getAttribute('data-sparkle') || '', w, h, dpr
+    ].join('|');
+    if (cv._staticKey === key) return;
+    const cycleAttr = cv.getAttribute('data-cycle');
+    const cycle = cycleAttr ? cycleAttr.split(',') : (PREVIEW_POSES[charId] || ['idle', 'slash', 'cast', 'rise']);
+    SP.drawPreview(cv, charId, {
+      t: STATIC_PREVIEW_T,
+      cycle: cycle,
+      facing: cv.getAttribute('data-facing') === 'left' ? -1 : 1,
+      scale: cv.getAttribute('data-scale') ? parseFloat(cv.getAttribute('data-scale')) : null,
+      baseY: cv.getAttribute('data-basey') ? parseFloat(cv.getAttribute('data-basey')) : null,
+      sparkle: cv.getAttribute('data-sparkle') !== 'off',
+      phase: 0
+    });
+    cv._staticKey = key;
+  }
+
   SP.mountPreviews = function (container) {
     if (!container) return;
-    previewState.items = previewState.items.filter(function (it) {
-      return it.canvas.isConnected && container.contains(it.canvas);
-    });
+    const dpr = Math.min(2, root.devicePixelRatio || 1);
     const list = container.querySelectorAll('canvas.js-sprite');
     for (let i = 0; i < list.length; i++) {
       const cv = list[i];
-      if (!cv._pitem) {
-        cv._pitem = {
-          canvas: cv, charId: cv.getAttribute('data-char'), t: Math.random() * 4,
-          cycle: cv.getAttribute('data-cycle') ? cv.getAttribute('data-cycle').split(',') : null,
-          facing: cv.getAttribute('data-facing') === 'left' ? -1 : 1,
-          scale: cv.getAttribute('data-scale') ? parseFloat(cv.getAttribute('data-scale')) : null,
-          baseY: cv.getAttribute('data-basey') ? parseFloat(cv.getAttribute('data-basey')) : null,
-          sparkle: cv.getAttribute('data-sparkle') !== 'off'
-        };
-      }
-      if (!previewState.items.some(function (it) { return it.canvas === cv; })) {
-        cv._pitem.t = Math.random() * 4;
-        previewState.items.push(cv._pitem);
+      if (cv.clientWidth && cv.clientHeight) {
+        drawStaticPreview(cv, dpr);
+      } else if (!cv._staticWait) {
+        // レイアウト確定前なら、次のフレームで 1 回だけ描く
+        cv._staticWait = true;
+        root.requestAnimationFrame(function () {
+          cv._staticWait = false;
+          if (cv.isConnected && cv.clientWidth && cv.clientHeight) drawStaticPreview(cv, dpr);
+        });
       }
     }
-    if (!previewState.running) { previewState.running = true; previewState.last = 0; previewState.raf = requestAnimationFrame(tickPreviews); }
   };
-
-  let lastPreview = 0, previewAcc = 0;
-  function tickPreviews(now) {
-    previewState.raf = requestAnimationFrame(tickPreviews);
-    const dt = Math.min(0.05, (now - lastPreview) / 1000 || 0.016);
-    lastPreview = now;
-    if (!previewState.items.length) return;
-    if (root.document && root.document.hidden) return;
-    // 画面外・非表示中のプレビューは描かない（バトル中の負荷を防ぐ）
-    previewAcc += dt;
-    if (previewAcc < 1 / 30) return;
-    const step = previewAcc;
-    previewAcc = 0;
-    let allGone = true;
-    for (let i = 0; i < previewState.items.length; i++) {
-      const it = previewState.items[i];
-      if (!it.canvas.isConnected) continue;
-      allGone = false;
-      if (it.canvas.offsetParent === null) continue;
-      it.t += step;
-      SP.drawPreview(it.canvas, it.charId, {
-        t: it.t, cycle: it.cycle || PREVIEW_POSES[it.charId] || ['idle', 'slash', 'cast', 'rise'],
-        facing: it.facing, scale: it.scale, baseY: it.baseY, sparkle: it.sparkle, phase: i * 0.37
-      });
-    }
-    if (allGone) previewState.items = [];
-  }
 
   SP.hexA = hexA;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -108,6 +108,20 @@
     const sl = document.getElementById('select-level-label'); if (sl) sl.textContent = lv;
     const sw = document.getElementById('select-level-word'); if (sw) sw.textContent = LEVEL_SHORT[lv];
     const dl = document.getElementById('detail-level'); if (dl) dl.textContent = lv;
+    const practice = !!state.practice;
+    const toggles = document.querySelectorAll('.practice-toggle');
+    for (let i = 0; i < toggles.length; i++) {
+      toggles[i].classList.toggle('on', practice);
+      toggles[i].setAttribute('aria-pressed', practice ? 'true' : 'false');
+    }
+    const note = document.getElementById('detail-note');
+    if (note) {
+      note.textContent = practice
+        ? '練習モード ／ 相手は動かない ／ ストック∞'
+        : ('相手: CPU Lv.' + lv + ' ／ 終点 ／ 3ストック');
+    }
+    const modeLabel = document.getElementById('select-mode-label');
+    if (modeLabel) modeLabel.textContent = practice ? '練習モード' : 'CPU対戦';
     const btns = document.querySelectorAll('#home-level-grid .level-btn');
     for (let i = 0; i < btns.length; i++) {
       const on = parseInt(btns[i].getAttribute('data-level'), 10) === lv;
@@ -179,14 +193,25 @@
       cards[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     const prev = document.getElementById('select-preview');
-    if (prev) { prev._charId = char.id; }
+    if (prev) {
+      prev._charId = char.id;
+      const drawPrev = function () {
+        if (prev.isConnected && prev.clientWidth > 0) UI.drawSelectPreview(prev, char.id);
+      };
+      if (prev.clientWidth > 0) drawPrev();
+      else if (root.requestAnimationFrame) root.requestAnimationFrame(drawPrev);
+    }
     const rootEl = document.querySelector('.select-detail');
     if (rootEl) { rootEl.style.setProperty('--c', char.colors.main); rootEl.style.setProperty('--c2', char.colors.glow); }
   };
 
-  UI.drawSelectPreview = function (canvas, charId, t) {
+  // 選択中のキャラクターは静止画で 1 回だけ描く（毎フレーム描画しない）
+  UI.drawSelectPreview = function (canvas, charId) {
     if (!canvas) return;
-    SS.Sprites.drawPreview(canvas, charId, { t: t, cycle: HERO_CYCLES[charId] || ['idle', 'slash', 'cast', 'rise'], sparkle: true, phase: 0.2 });
+    SS.Sprites.drawPreview(canvas, charId, {
+      t: 0.42, cycle: HERO_CYCLES[charId] || ['idle', 'slash', 'cast', 'rise'],
+      sparkle: true, phase: 0
+    });
   };
 
   /* ---------------------------------------------------------
@@ -289,7 +314,10 @@
     }
     set('result-quote', esc(char.catch || ''));
     const preview = document.getElementById('result-preview');
-    if (preview) { preview._charId = char.id; }
+    if (preview) {
+      preview._charId = char.id;
+      UI.drawResultPreview(preview, char.id);
+    }
 
     // スタッツ表
     const statsEl = document.getElementById('result-stats');
@@ -333,9 +361,12 @@
     }
   };
 
-  UI.drawResultPreview = function (canvas, charId, t) {
+  // リザルトの勝者キャラクターも静止画で 1 回だけ描く
+  UI.drawResultPreview = function (canvas, charId) {
     if (!canvas) return;
-    SS.Sprites.drawPreview(canvas, charId, { t: t, cycle: ['idle', 'idle', 'slash', 'idle', 'cast'], sparkle: true, phase: 0.5, expr: 'grin' });
+    SS.Sprites.drawPreview(canvas, charId, {
+      t: 0.42, cycle: ['idle'], sparkle: true, phase: 0, expr: 'grin'
+    });
   };
 
   /* ---------------------------------------------------------

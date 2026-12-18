@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261217i">
+  <link rel="stylesheet" href="css/style.css?v=20261217j">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -75,9 +75,13 @@
                 <span class="mode-badge cpu">CPU対戦</span>
                 <h2>ひとりで特訓</h2>
               </div>
-              <p class="mode-desc">レベル1〜9のCPUと1v1。レベルが上がるほど反応が速くなり、攻めも復帰も正確になる。</p>
+              <p class="mode-desc">レベル1〜9のCPUと1v1。レベルが上がるほど反応が速くなり、攻めも復帰も正確になる。<br>練習モードなら相手は動かず、ストック無限で技を試せる。</p>
               <div class="level-label">CPUレベル <strong id="home-level-label">5</strong><span id="home-level-word">ふつう</span></div>
               <div class="level-grid" id="home-level-grid" role="group" aria-label="CPUレベル選択"></div>
+              <button id="btn-practice-home" class="practice-toggle" type="button" aria-pressed="false">
+                <span class="pt-switch"><i></i></span>
+                <span class="pt-text"><b>練習モード</b><small>相手は動かない ／ ストック無限</small></span>
+              </button>
               <button id="btn-go-select" class="btn primary big">キャラクターを選ぶ <span class="arr">▶</span></button>
             </article>
 
@@ -148,7 +152,7 @@
         <div class="page-wrap">
           <div class="page-head">
             <button id="btn-select-back" class="btn ghost small">◀ もどる</button>
-            <h2>キャラクター選択 <small>CPU対戦</small></h2>
+            <h2>キャラクター選択 <small id="select-mode-label">CPU対戦</small></h2>
             <div class="select-level">CPUレベル <strong id="select-level-label">5</strong><span id="select-level-word">ふつう</span></div>
           </div>
           <div id="select-cards" class="select-cards"></div>
@@ -167,8 +171,12 @@
             <div class="detail-right">
               <h4>おぼえる技</h4>
               <ul id="detail-moves" class="move-list"></ul>
+              <button id="btn-practice-select" class="practice-toggle compact" type="button" aria-pressed="false">
+                <span class="pt-switch"><i></i></span>
+                <span class="pt-text"><b>練習モード</b><small>相手は動かない ／ ストック無限</small></span>
+              </button>
               <button id="btn-start-cpu" class="btn primary big">たたかう！</button>
-              <p class="detail-note">相手: CPU Lv.<span id="detail-level">5</span> ／ 終点 ／ 3ストック</p>
+              <p id="detail-note" class="detail-note">相手: CPU Lv.<span id="detail-level">5</span> ／ 終点 ／ 3ストック</p>
             </div>
           </div>
         </div>
@@ -274,22 +282,22 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261217i"></script>
-  <script src="js/characters2.js?v=20261217i"></script>
-  <script src="js/game.js?v=20261217i"></script>
-  <script src="js/ai.js?v=20261217i"></script>
-  <script src="js/input.js?v=20261217i"></script>
-  <script src="js/audio.js?v=20261217i"></script>
-  <script src="js/sprites.js?v=20261217i"></script>
-  <script src="js/sprites2.js?v=20261217i"></script>
-  <script src="js/sprites3.js?v=20261217i"></script>
-  <script src="js/sprites4.js?v=20261217i"></script>
-  <script src="js/sprites5.js?v=20261217i"></script>
-  <script src="js/sprites6.js?v=20261217i"></script>
-  <script src="js/sprites7.js?v=20261217i"></script>
-  <script src="js/render.js?v=20261217i"></script>
-  <script src="js/net.js?v=20261217i"></script>
-  <script src="js/ui.js?v=20261217i"></script>
-  <script src="js/app.js?v=20261217i"></script>
+  <script src="js/characters.js?v=20261217j"></script>
+  <script src="js/characters2.js?v=20261217j"></script>
+  <script src="js/game.js?v=20261217j"></script>
+  <script src="js/ai.js?v=20261217j"></script>
+  <script src="js/input.js?v=20261217j"></script>
+  <script src="js/audio.js?v=20261217j"></script>
+  <script src="js/sprites.js?v=20261217j"></script>
+  <script src="js/sprites2.js?v=20261217j"></script>
+  <script src="js/sprites3.js?v=20261217j"></script>
+  <script src="js/sprites4.js?v=20261217j"></script>
+  <script src="js/sprites5.js?v=20261217j"></script>
+  <script src="js/sprites6.js?v=20261217j"></script>
+  <script src="js/sprites7.js?v=20261217j"></script>
+  <script src="js/render.js?v=20261217j"></script>
+  <script src="js/net.js?v=20261217j"></script>
+  <script src="js/ui.js?v=20261217j"></script>
+  <script src="js/app.js?v=20261217j"></script>
 </body>
 </html>
