@@ -310,20 +310,24 @@
           }
           ctx.restore();
         }
-        // マーク：照準マーカー
+        // マーク：時限爆弾（点滅する導火線とコア）
         if (st.mark > 0) {
           ctx.save();
           ctx.translate(cx, cy);
-          ctx.rotate(time * 2.4);
-          ctx.strokeStyle = 'rgba(255,95,125,0.85)';
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash([7, 5]);
-          ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.stroke();
+          const pulse = 0.5 + 0.5 * Math.sin(time * (8 + Math.max(0, 1.2 - Math.min(1.2, st.mark)) * 6));
+          ctx.strokeStyle = 'rgba(255,80,110,' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([8, 5]);
+          ctx.beginPath(); ctx.arc(0, 0, 34 + pulse * 3, time * 2.4, time * 2.4 + TAU); ctx.stroke();
           ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.moveTo(-12, 0); ctx.lineTo(12, 0);
-          ctx.moveTo(0, -12); ctx.lineTo(0, 12);
-          ctx.stroke();
+          const bg = ctx.createRadialGradient(0, 0, 1, 0, 0, 14);
+          bg.addColorStop(0, 'rgba(255,245,190,0.9)');
+          bg.addColorStop(0.45, 'rgba(255,95,125,0.78)');
+          bg.addColorStop(1, 'rgba(255,80,110,0)');
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(255,225,130,0.95)';
+          ctx.beginPath(); ctx.arc(Math.sin(time * 22) * 4, -40 - pulse * 3, 3.4, 0, TAU); ctx.fill();
           ctx.restore();
         }
       } else if (st.freeze > 0) {
@@ -783,7 +787,8 @@
           const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
           g.addColorStop(0, 'rgba(255,248,215,0.8)'); g.addColorStop(0.5, hexA(col.main, 0.45)); g.addColorStop(1, hexA(col.main, 0));
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.fill();
-          ctx.save(); ctx.scale(dir, 1);
+          // 矢の向きを速度方向（山なりの軌道）に合わせる
+          ctx.save(); ctx.rotate(Math.atan2(p.vy || 0, p.vx || dir));
           ctx.strokeStyle = hexA(col.main, 0.55); ctx.lineWidth = 3; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-34, 0); ctx.stroke();
           ctx.strokeStyle = '#fff5cc'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(19, 0); ctx.stroke();
@@ -868,6 +873,21 @@
           break;
         }
         case 'vial': {
+          // 毒霧の範囲（当たり判定 w/h に合わせた大きな雲）
+          const cr = Math.max(25, (p.w || 42) * 0.5);
+          const cg = ctx.createRadialGradient(0, 0, cr * 0.16, 0, 0, cr);
+          cg.addColorStop(0, 'rgba(185,255,130,0.34)');
+          cg.addColorStop(0.55, hexA(col.main, 0.24));
+          cg.addColorStop(1, hexA(col.main, 0));
+          ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, cr, 0, TAU); ctx.fill();
+          for (let i = 0; i < 6; i++) {
+            const a = t * 0.55 + i * 1.05;
+            const rr = cr * (0.26 + 0.5 * ((i * 0.37 + t * 0.18) % 1));
+            const bx = Math.cos(a) * rr, by = Math.sin(a) * rr * 0.8;
+            ctx.strokeStyle = hexA(col.sub, 0.3);
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(bx, by, 4 + (i % 3) * 1.6, 0, TAU); ctx.stroke();
+          }
           const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 25);
           g.addColorStop(0, 'rgba(235,255,210,0.8)'); g.addColorStop(0.5, hexA(col.main, 0.5)); g.addColorStop(1, hexA(col.main, 0));
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 25, 0, TAU); ctx.fill();

@@ -1017,7 +1017,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217l');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217m');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

@@ -592,6 +592,15 @@
             if (sp.proj) sp.proj.status = Object.assign({}, st, sp.proj.status || {});
           });
         }
+        if (t.status2) {
+          const st2 = Object.assign({}, t.status2);
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.status2 = Object.assign({}, st2, hb.status2 || {});
+          });
+          (mv.spawns || []).forEach(function (sp) {
+            if (sp.proj) sp.proj.status2 = Object.assign({}, st2, sp.proj.status2 || {});
+          });
+        }
       });
     });
   };
@@ -634,6 +643,7 @@
       k_ground_back: { proj: { gravity: 300, bounce: 1, bounceDamp: 0.58 } }
     },
     mint: {
+      '*': { proj: { pierce: true } },
       k_ground_back: { proj: { waveAmp: 12, waveFreq: 15 } },
       k_air_back: { proj: { waveAmp: 10, waveFreq: 13 } }
     },
@@ -681,6 +691,10 @@
         } else {
           p.bkb = Math.round((p.bkb != null ? p.bkb : 290) * 0.5 * 100) / 100;
           p.kbg = Math.round((p.kbg != null ? p.kbg : 3.2) * 0.5 * 100) / 100;
+        }
+        // キャラ個別の最終威力倍率（上の 0.5 倍適用後にダメージへ掛ける）
+        if (p.damageScale && p.damageScale !== 1) {
+          p.damage = Math.round(p.damage * p.damageScale * 100) / 100;
         }
       });
       const lastT = oldLastT + chargeT;

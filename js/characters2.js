@@ -922,7 +922,11 @@
       '*': { proj: { waveAmp: 16, waveFreq: 11 } }
     },
     kanade: {
-      '*': { proj: { pulseAmp: 0.45, pulseFreq: 10 } }
+      '*': { proj: { pulseAmp: 0.45, pulseFreq: 10 } },
+      k_ground: { status2: { type: 'root', dur: 2.6 } },
+      k_ground_back: { status2: { type: 'root', dur: 2.6 } },
+      k_air_forward: { status2: { type: 'root', dur: 2.6 } },
+      k_air_back: { status2: { type: 'root', dur: 2.6 } }
     },
     lumina: {
       '*': { proj: { split: 2, splitKind: 'light', splitSpread: 0.6, splitSpeed: 340 } }
@@ -934,13 +938,16 @@
       '*': { proj: { waveAmp: 14, waveFreq: 7 } }
     },
     archer: {
-      '*': { proj: { gravity: 140, accel: 420 } }
+      k_ground: { proj: { vAngle: 34, gravity: 900, accel: 260, maxSpeed: 900 } },
+      k_ground_back: { proj: { vAngle: 28, gravity: 760, accel: 220, maxSpeed: 900 } },
+      k_air_forward: { proj: { gravity: 420, accel: 220 } },
+      k_air_back: { proj: { vAngle: 24, gravity: 680, accel: 220 } }
     },
     lin: {
       '*': { proj: { rehit: 0.22, pierce: true, linger: 0.2, w: 72, h: 64 } }
     },
     prima: {
-      '*': { proj: { noLaunch: true, returning: true, boomDelay: 0.3, boomDecel: 400 } }
+      '*': { proj: { noLaunch: true, returning: true, boomDelay: 0.3, boomDecel: 400, pierce: true } }
     },
     chrono: {
       '*': { proj: { timeStopAt: 0.26, timeStopDur: 0.34 } }
@@ -953,14 +960,15 @@
       '*': { proj: { gravity: 500, bounce: 2, bounceDamp: 0.55 } }
     },
     giselle: {
+      k_ground: { proj: { sizeMul: 5 } },
       '*': { proj: { linger: 0.24 } }
     },
     kagura: {
       k_ground: { projBase: { dropInt: 0.16, dropCount: 3, dropKind: 'raindrop' } },
-      '*': { proj: { noLaunch: true } }
+      '*': { proj: { noLaunch: true, pierce: true } }
     },
     mira: {
-      '*': { proj: { erraticAmp: 0.75, erraticFreq: 11 } }
+      '*': { proj: { erraticAmp: 0.75, erraticFreq: 11, damageScale: 0.3 } }
     }
   };
 
