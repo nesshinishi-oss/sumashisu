@@ -1019,6 +1019,17 @@
     SS.CHAR_BY_ID[c.id] = c;
   });
   if (SS.applyProjectileBalance) extras.forEach(function (c) { SS.applyProjectileBalance(c); });
+
+  /* ノクスの手裏剣は撃ち終わったあと 1.7 秒の硬直を追加（全体バランス適用後に上書き） */
+  const noxShuriken = SS.CHAR_BY_ID.nox && SS.CHAR_BY_ID.nox.moves && SS.CHAR_BY_ID.nox.moves.k_ground;
+  if (noxShuriken) {
+    let lastShot = 0;
+    (noxShuriken.spawns || []).forEach(function (sp) {
+      if (sp.t != null) lastShot = Math.max(lastShot, sp.t);
+    });
+    noxShuriken.dur = Math.round((lastShot + 1.7) * 1000) / 1000;
+  }
+
   if (SS.applyRecoveryArmor) {
     SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
   }
