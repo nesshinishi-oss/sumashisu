@@ -763,7 +763,7 @@
     profile: '操り人形を投げ、糸で操る小柄な人形師。軽い身のこなしと不規則に揺れる人形弾で、相手を翻弄する。',
     theme: 'puppet',
     colors: { main: '#ff7ab8', sub: '#7ce8ff', dark: '#3a1f55', light: '#ffe8f4', glow: '#ffa0cf', skin: '#ffe8dc', hair: '#ffd166', hair2: '#7ce8ff' },
-    stats: { weight: 79, runSpeed: 430, airSpeed: 390, jumpVel: 870, airJumpVel: 830, gravity: 2150, fallSpeed: 1000, hurtW: 33, hurtH: 76, height: 76 },
+    stats: { weight: 80, runSpeed: 470, airSpeed: 430, jumpVel: 890, airJumpVel: 850, gravity: 2050, fallSpeed: 900, hurtW: 33, hurtH: 76, height: 76 },
     glyph: ['人形', '曲技', '小柄'],
     moves: buildMoves({
       speed: 0.94, power: 0.92, reach: 58, effect: 'blunt', projKind: 'puppet',
