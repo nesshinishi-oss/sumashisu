@@ -996,7 +996,7 @@
       '*': { proj: { gravity: 500, bounce: 2, bounceDamp: 0.55 } }
     },
     giselle: {
-      k_ground: { proj: { sizeMul: 5, damage: 2 } },
+      k_ground: { proj: { sizeMul: 5, damage: 2, noFlinch: true } },
       '*': { proj: { linger: 0.24 } }
     },
     kagura: {

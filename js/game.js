@@ -814,6 +814,7 @@
           w: hb.w, h: hb.h,
           damage: hb.damage, angle: hb.angle, bkb: hb.bkb, kbg: hb.kbg,
           flatDamage: hb.flatDamage || 0,
+          noFlinch: !!hb.noFlinch,
           tag: a.attackTag || 'normal', status: hb.status || null, status2: hb.status2 || null,
           dir: hb.dir != null ? hb.dir : 1, effect: hb.effect || 'slash'
         });
@@ -833,6 +834,7 @@
       const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg) + (hit.flatDamage || 0);
       const dirSign = meta.dirSign || 1;
       const noLaunch = !!hit.noLaunch;
+      const noFlinch = !!hit.noFlinch;
 
       // スーパーアーマー判定
       let armored = false;
@@ -844,6 +846,17 @@
       victim.percent = Math.min(999, victim.percent + dmg);
       victim.hitFlash = 0.13;
       victim.lastHitBy = attacker.id;
+
+      // ひるみなし: ダメージと状態異常だけを与え、行動・移動を中断させない
+      if (noFlinch) {
+        if (hit.status) this.applyStatus(attacker, victim, hit.status);
+        if (hit.status2) this.applyStatus(attacker, victim, hit.status2);
+        this.emit({
+          type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
+          heavy: false, dir: dirSign, armored: false, kb: 0
+        });
+        return true;
+      }
 
       if (armored) {
         victim.hitstop = Math.max(victim.hitstop, 0.035);
@@ -969,6 +982,7 @@
         bkb: spec.bkb != null ? spec.bkb : 290,
         kbg: spec.kbg != null ? spec.kbg : 3.2,
         noLaunch: !!spec.noLaunch,
+        noFlinch: !!spec.noFlinch,
         tag: owner.attackTag || 'normal',
         life: spec.life || 1.0, t: 0, gravity: spec.gravity || 0,
         wobble: spec.wobble || 0, dirSign: dirSign,
