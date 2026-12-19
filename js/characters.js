@@ -682,12 +682,12 @@
       l: { status: { type: 'mark', dur: 2.0 } }
     },
     garnet: {
-      j_ground: { damageMul: 1.06 },
-      j_ground_forward: { damageMul: 1.06 },
-      j_ground_back: { damageMul: 1.06 },
-      j_air: { damageMul: 1.06 },
-      j_air_forward: { damageMul: 1.06 },
-      j_air_back: { damageMul: 1.06 },
+      j_ground: { damageMul: 1.1024 },
+      j_ground_forward: { damageMul: 1.1024 },
+      j_ground_back: { damageMul: 1.1024 },
+      j_air: { damageMul: 1.1024 },
+      j_air_forward: { damageMul: 1.1024 },
+      j_air_back: { damageMul: 1.1024 },
       k_ground: { status: { type: 'root', dur: 0.8 }, proj: { pierce: true } },
       k_ground_back: { status: { type: 'root', dur: 0.7 }, proj: { pierce: true } },
       l: { status: { type: 'root', dur: 0.6 } }
