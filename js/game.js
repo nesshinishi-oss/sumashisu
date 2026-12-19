@@ -1178,7 +1178,14 @@
                 p.hitSet = {};
                 this.emit({ type: 'projBounce', c: p.charId, kind: p.kind, x: p.x, y: STAGE.y });
               } else if (p.gravity > 0) {
-                p.dead = true;
+                if (p.kind === 'arrow') {
+                  // 矢は地面に落ちても消えず、地面に沿って飛び続ける
+                  p.y = STAGE.y - p.h * 0.5;
+                  p.vy = 0;
+                  p.gravity = 0;
+                } else {
+                  p.dead = true;
+                }
               }
             }
           }
