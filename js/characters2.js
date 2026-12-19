@@ -291,7 +291,7 @@
     profile: '氷の刃をまとったスケートで低く滑り込むスピード型。地上の滑走と素早い踏み込みに長けるが、空中では少し押されやすい。',
     theme: 'ice',
     colors: { main: '#6fe3ff', sub: '#e8fbff', dark: '#1c4f78', light: '#eafcff', glow: '#8ff2ff', skin: '#ffe6dc', hair: '#bfefff', hair2: '#ffffff' },
-    stats: { weight: 86, runSpeed: 448, airSpeed: 330, jumpVel: 850, airJumpVel: 800, gravity: 2450, fallSpeed: 1105, hurtW: 36, hurtH: 80, height: 80 },
+    stats: { weight: 88, runSpeed: 488, airSpeed: 390, jumpVel: 900, airJumpVel: 860, gravity: 2450, fallSpeed: 1205, hurtW: 36, hurtH: 80, height: 78 },
     glyph: ['滑走', '復帰', '急襲'],
     moves: buildMoves({
       speed: 0.95, power: 0.97, reach: 58, effect: 'slash', projKind: 'ice',
@@ -332,7 +332,7 @@
       air: { hits: 2, dmg: [4, 7], size: 1.06 },
       airF: { dmg: 11, w: 94, h: 60, y: -48 },
       airB: { dmg: 11, w: 90, h: 66 },
-      kGround: { proj: { ox: 68, oy: -54, speed: 860, vAngle: 0, w: 46, h: 26, life: 0.8, damage: 7, angle: 26, bkb: 290, kbg: 3.6 } },
+      kGround: { proj: { ox: 68, oy: -54, speed: 1260, vAngle: 0, w: 46, h: 26, life: 0.8, damage: 7, angle: 26, bkb: 290, kbg: 3.6 } },
       kGF: { vx: 660, dmg: 14, dur: 0.62, w: 100, h: 54, y: -50, armor: [0.08, 0.30], angle: 36, bkb: 380, kbg: 7.9 },
       kGB: { dmg: 10, proj: { ox: -60, oy: -50, speed: 700, w: 42, h: 24, life: 0.7, damage: 5, angle: 28, bkb: 285, kbg: 3.0 } },
       kAir: { lift: -175, dmg: 9, w: 124, h: 84 },
@@ -791,10 +791,10 @@
    * --------------------------------------------------------- */
   const TRAITS = {
     yuki: {
-      '*': { hit: { status: { type: 'freeze', dur: 0.63 } } },
-      k_ground: { status: { type: 'freeze', dur: 1.4 } },
-      k_ground_back: { status: { type: 'freeze', dur: 0.45 } },
-      k_air_back: { status: { type: 'freeze', dur: 0.45 } }
+      '*': { hit: { status: { type: 'freeze', dur: 0.73 } } },
+      k_ground: { status: { type: 'freeze', dur: 1.6 } },
+      k_ground_back: { status: { type: 'freeze', dur: 0.75 } },
+      k_air_back: { status: { type: 'freeze', dur: 0.75 } }
     },
     raika: {
       k_ground: { status: { type: 'shock', dur: 0.55 } },
@@ -945,7 +945,7 @@
   /* ---- 飛び道具の個性（追加16キャラ） ---- */
   const PROJ_TRAITS = {
     yuki: {
-      k_ground: { move: { charge: { t: 0.1 } }, proj: { speed: 1080 } },
+      k_ground: { move: { charge: { t: 0.1 } }, proj: { speed: 1600 } },
       k_ground_back: { proj: { speed: 840 } },
       k_air_back: { proj: { speed: 780 } },
       '*': { proj: { split: 2, splitKind: 'ice', splitSpread: 0.75, splitSpeed: 300 } }
@@ -1033,5 +1033,5 @@
   if (SS.applyRecoveryArmor) {
     SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
   }
-  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 2);
+  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 1.25);
 })(typeof window !== 'undefined' ? window : globalThis);
