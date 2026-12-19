@@ -579,6 +579,25 @@
         if (t.hit) {
           (mv.hitboxes || []).forEach(function (hb) { Object.assign(hb, t.hit); });
         }
+        if (t.hitScale) {
+          const sx = t.hitScale.w != null ? t.hitScale.w : (t.hitScale.x != null ? t.hitScale.x : 1);
+          const sy = t.hitScale.h != null ? t.hitScale.h : (t.hitScale.y != null ? t.hitScale.y : 1);
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.w = Math.round(hb.w * sx * 10) / 10;
+            hb.h = Math.round(hb.h * sy * 10) / 10;
+          });
+        }
+        if (t.damageMul) {
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.damage = Math.round(hb.damage * t.damageMul * 100) / 100;
+          });
+        }
+        if (t.kbMul) {
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.bkb = Math.round(hb.bkb * t.kbMul * 100) / 100;
+            hb.kbg = Math.round(hb.kbg * t.kbMul * 100) / 100;
+          });
+        }
         if (t.move) Object.assign(mv, t.move);
         if (t.teleport) mv.teleport = Object.assign({}, mv.teleport || {}, t.teleport);
         if (t.invuln) mv.invuln = Object.assign({}, mv.invuln || {}, t.invuln);
@@ -605,15 +624,49 @@
     });
   };
 
+  /* 復帰技の攻撃判定が出ている間、スーパーアーマーを付与する */
+  SS.applyRecoveryArmor = function (char) {
+    if (!char || !char.moves) return;
+    const mv = char.moves.l;
+    if (!mv || !mv.hitboxes || !mv.hitboxes.length) return;
+    let t0 = Infinity, t1 = -Infinity;
+    mv.hitboxes.forEach(function (hb) {
+      if (hb.t0 != null) t0 = Math.min(t0, hb.t0);
+      if (hb.t1 != null) t1 = Math.max(t1, hb.t1);
+    });
+    if (!isFinite(t0) || !isFinite(t1)) return;
+    const cur = mv.armor;
+    mv.armor = cur
+      ? { t0: Math.min(cur.t0, t0), t1: Math.max(cur.t1, t1) }
+      : { t0: t0, t1: t1 };
+  };
+
+  /* 技の攻撃判定が終わったあとの硬直だけを倍率で延長する */
+  SS.applyRecoveryLag = function (char, mul) {
+    if (!char || !char.moves || !mul || mul === 1) return;
+    Object.keys(char.moves).forEach(function (k) {
+      const mv = char.moves[k];
+      if (!mv) return;
+      let last = 0;
+      (mv.hitboxes || []).forEach(function (hb) { if (hb.t1 != null) last = Math.max(last, hb.t1); });
+      (mv.spawns || []).forEach(function (sp) { if (sp.t != null) last = Math.max(last, sp.t); });
+      (mv.events || []).forEach(function (ev) { if (ev.t != null) last = Math.max(last, ev.t); });
+      (mv.vel || []).forEach(function (v) { if (v.t != null) last = Math.max(last, v.t); });
+      const oldDur = mv.dur || 0.45;
+      if (last < oldDur) mv.dur = Math.round((last + (oldDur - last) * mul) * 1000) / 1000;
+      if (mv.landingLag != null) mv.landingLag = Math.round(mv.landingLag * mul * 1000) / 1000;
+    });
+  };
+
   const TRAITS = {
     akane: {
-      k_ground: { status: { type: 'burn', dur: 1.6, dps: 2.0 } },
-      k_ground_forward: { status: { type: 'burn', dur: 1.6, dps: 2.0 } },
-      k_ground_back: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
-      k_air: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
-      k_air_forward: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
-      k_air_back: { status: { type: 'burn', dur: 1.4, dps: 1.6 } },
-      l: { status: { type: 'burn', dur: 1.6, dps: 2.0 } }
+      '*': { status: { type: 'burn', dur: 1.6, dps: 2.0 } },
+      j_ground: { hitScale: { w: 1.35, h: 1.2 } },
+      j_ground_forward: { hitScale: { w: 1.35, h: 1.2 } },
+      j_ground_back: { hitScale: { w: 1.35, h: 1.2 } },
+      j_air: { hitScale: { w: 1.35, h: 1.2 } },
+      j_air_forward: { hitScale: { w: 1.35, h: 1.2 } },
+      j_air_back: { hitScale: { w: 1.35, h: 1.2 } }
     },
     mint: {
       k_ground: { status: { type: 'slow', dur: 0.9 } },
@@ -629,6 +682,12 @@
       l: { status: { type: 'mark', dur: 2.0 } }
     },
     garnet: {
+      j_ground: { damageMul: 1.06 },
+      j_ground_forward: { damageMul: 1.06 },
+      j_ground_back: { damageMul: 1.06 },
+      j_air: { damageMul: 1.06 },
+      j_air_forward: { damageMul: 1.06 },
+      j_air_back: { damageMul: 1.06 },
       k_ground: { status: { type: 'root', dur: 0.8 }, proj: { pierce: true } },
       k_ground_back: { status: { type: 'root', dur: 0.7 }, proj: { pierce: true } },
       l: { status: { type: 'root', dur: 0.6 } }

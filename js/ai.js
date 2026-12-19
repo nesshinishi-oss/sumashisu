@@ -73,8 +73,31 @@
     constructor(level, charId) {
       this.level = Math.max(1, Math.min(9, Math.round(level || 5)));
       this.charId = charId;
-      this.p = PARAMS[this.level - 1];
-      this.t = (this.level - 1) / 8;
+      const p = Object.assign({}, PARAMS[this.level - 1]);
+      const t = (this.level - 1) / 8;
+      // 飛び道具をもう少し使う
+      p.projProb = Math.min(1, p.projProb * 1.25);
+      p.projCd = p.projCd * 0.88;
+      // レベル9はそのままに、下位レベルとの強さの差を広げる
+      const gap = 1 - t;
+      if (gap > 0) {
+        p.atkCd *= 1 + 0.25 * gap;
+        p.atkProb *= 1 - 0.25 * gap;
+        p.spProb *= 1 - 0.30 * gap;
+        p.projProb = Math.min(1, p.projProb * (1 - 0.15 * gap));
+        p.projCd *= 1 + 0.15 * gap;
+        p.jumpProb *= 1 - 0.25 * gap;
+        p.jumpCd *= 1 + 0.25 * gap;
+        p.di *= 1 - 0.25 * gap;
+        p.rec *= 1 - 0.25 * gap;
+        p.recDelay *= 1 + 0.35 * gap;
+        p.guardAtk *= 1 - 0.20 * gap;
+        p.react *= 1 + 0.35 * gap;
+        p.evade *= 1 - 0.30 * gap;
+        p.punish *= 1 - 0.30 * gap;
+      }
+      this.p = p;
+      this.t = t;
       this.lock = { j: 0, k: 0, l: 0, jump: 0 };
       this.o = this.newInput();
       this.lastDir = 0;
@@ -482,7 +505,7 @@
           // 飛び道具で牽制
           const projR = char.projRange + 40;
           if (me.dashT <= 0 && this.projCd <= 0 && adx < projR && adx > 20 && Math.abs(dy) < 310) {
-            if (Math.random() < 0.3 + 0.6 * lvlT) {
+            if (Math.random() < 0.38 + 0.58 * lvlT) {
               if (this.press('k')) { this.projCd = Math.max(0.3, p.projCd * 0.8 + Math.random() * 0.25); return; }
             } else {
               this.projCd = 0.22;

@@ -791,11 +791,10 @@
    * --------------------------------------------------------- */
   const TRAITS = {
     yuki: {
-      k_ground: { status: { type: 'freeze', dur: 0.7 } },
-      kGF: { status: { type: 'slow', dur: 1.0 } },
-      kGB: { status: { type: 'freeze', dur: 0.5 } },
-      kAB: { status: { type: 'freeze', dur: 0.5 } },
-      l: { status: { type: 'slow', dur: 1.0 } }
+      '*': { hit: { status: { type: 'freeze', dur: 1.4 } } },
+      k_ground: { status: { type: 'freeze', dur: 1.4 } },
+      k_ground_back: { status: { type: 'freeze', dur: 1.0 } },
+      k_air_back: { status: { type: 'freeze', dur: 1.0 } }
     },
     raika: {
       k_ground: { status: { type: 'shock', dur: 0.55 } },
@@ -805,6 +804,12 @@
       l: { status: { type: 'shock', dur: 0.6 } }
     },
     marin: {
+      j_ground: { hitScale: { w: 1.45, h: 1.45 } },
+      j_ground_forward: { hitScale: { w: 1.45, h: 1.45 } },
+      j_ground_back: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air_forward: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air_back: { hitScale: { w: 1.45, h: 1.45 } },
       k_ground: { status: { type: 'slow', dur: 1.2 } },
       kGF: { status: { type: 'slow', dur: 1.0 } },
       kGB: { status: { type: 'slow', dur: 1.0 } },
@@ -812,6 +817,12 @@
       l: { status: { type: 'slow', dur: 1.0 } }
     },
     kanade: {
+      j_ground: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
+      j_ground_forward: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
+      j_ground_back: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
+      j_air: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
+      j_air_forward: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
+      j_air_back: { damageMul: 1.15, kbMul: 1.15, hitScale: { w: 1.25, h: 1.25 } },
       k_ground: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 650 } },
       kGB: { status: { type: 'mark', dur: 1.8 }, proj: { homing: 500 } },
       kAF: { status: { type: 'mark', dur: 2.0 }, proj: { homing: 600 } },
@@ -825,12 +836,31 @@
       l: { status: { type: 'mark', dur: 2.0 } }
     },
     nox: {
-      k_ground: { status: { type: 'mark', dur: 1.8 } },
+      j_ground: { hitScale: { w: 1.45, h: 1.45 } },
+      j_ground_forward: { hitScale: { w: 1.45, h: 1.45 } },
+      j_ground_back: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air_forward: { hitScale: { w: 1.45, h: 1.45 } },
+      j_air_back: { hitScale: { w: 1.45, h: 1.45 } },
+      k_ground: {
+        status: { type: 'mark', dur: 1.8 },
+        addSpawns: [
+          { t: 0.12, proj: { kind: 'shadow', ox: 56, oy: -48, speed: 660, vAngle: -3, w: 32, h: 32, life: 0.8, damage: 6, angle: 26, bkb: 280, kbg: 3.3 } },
+          { t: 0.20, proj: { kind: 'shadow', ox: 56, oy: -48, speed: 660, vAngle: 0, w: 32, h: 32, life: 0.8, damage: 6, angle: 26, bkb: 280, kbg: 3.3 } },
+          { t: 0.28, proj: { kind: 'shadow', ox: 56, oy: -48, speed: 660, vAngle: 3, w: 32, h: 32, life: 0.8, damage: 6, angle: 26, bkb: 280, kbg: 3.3 } }
+        ]
+      },
       kGF: { teleport: { t: 0.09, dx: 110 }, invuln: { t0: 0.06, t1: 0.16 }, status: { type: 'mark', dur: 1.8 } },
       kGB: { teleport: { t: 0.07, dx: -120 }, invuln: { t0: 0.05, t1: 0.14 }, status: { type: 'mark', dur: 1.6 } },
       l: { status: { type: 'mark', dur: 1.8 } }
     },
     flora: {
+      j_ground: { hitScale: { w: 1.3, h: 1.3 } },
+      j_ground_forward: { hitScale: { w: 1.3, h: 1.3 } },
+      j_ground_back: { hitScale: { w: 1.3, h: 1.3 } },
+      j_air: { hitScale: { w: 1.3, h: 1.3 } },
+      j_air_forward: { hitScale: { w: 1.3, h: 1.3 } },
+      j_air_back: { hitScale: { w: 1.3, h: 1.3 } },
       k_ground: { status: { type: 'poison', dur: 2.2, dps: 1.8 } },
       kGF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
       kGB: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
@@ -864,11 +894,14 @@
       l: { status: { type: 'burn', dur: 1.4, dps: 1.8 } }
     },
     chrono: {
-      k_ground: { status: { type: 'slow', dur: 1.0 } },
-      kGB: { status: { type: 'slow', dur: 0.9 } },
-      kAF: { status: { type: 'slow', dur: 0.9 } },
-      kAB: { status: { type: 'slow', dur: 0.9 } },
-      l: { status: { type: 'slow', dur: 1.0 } }
+      '*': { status: { type: 'slow', dur: 1.0 } },
+      k_ground: {
+        status: { type: 'slow', dur: 1.0 },
+        addSpawns: [
+          { t: 0.12, proj: { kind: 'gear', ox: 56, oy: -56, speed: 450, vAngle: -3, w: 44, h: 44, life: 0.95, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } },
+          { t: 0.32, proj: { kind: 'gear', ox: 56, oy: -34, speed: 470, vAngle: 6, w: 42, h: 42, life: 0.9, damage: 6, angle: 34, bkb: 290, kbg: 3.2 } }
+        ]
+      }
     },
     noa: {
       k_ground: { status: { type: 'slow', dur: 1.0 }, proj: { pull: 520, pullRange: 300 } },
@@ -912,7 +945,9 @@
   /* ---- 飛び道具の個性（追加16キャラ） ---- */
   const PROJ_TRAITS = {
     yuki: {
-      k_ground: { move: { charge: { t: 0.5 } } },
+      k_ground: { move: { charge: { t: 0.1 } }, proj: { speed: 1080 } },
+      k_ground_back: { proj: { speed: 840 } },
+      k_air_back: { proj: { speed: 780 } },
       '*': { proj: { split: 2, splitKind: 'ice', splitSpread: 0.75, splitSpeed: 300 } }
     },
     raika: {
@@ -923,10 +958,10 @@
     },
     kanade: {
       '*': { proj: { pulseAmp: 0.45, pulseFreq: 10 } },
-      k_ground: { status2: { type: 'root', dur: 2.6 } },
-      k_ground_back: { status2: { type: 'root', dur: 2.6 } },
-      k_air_forward: { status2: { type: 'root', dur: 2.6 } },
-      k_air_back: { status2: { type: 'root', dur: 2.6 } }
+      k_ground: { move: { charge: { t: 0.5 } }, status2: { type: 'root', dur: 2.6 } },
+      k_ground_back: { move: { charge: { t: 0.5 } }, status2: { type: 'root', dur: 2.6 } },
+      k_air_forward: { move: { charge: { t: 0.5 } }, status2: { type: 'root', dur: 2.6 } },
+      k_air_back: { move: { charge: { t: 0.5 } }, status2: { type: 'root', dur: 2.6 } }
     },
     lumina: {
       '*': { proj: { split: 2, splitKind: 'light', splitSpread: 0.6, splitSpeed: 340 } }
@@ -938,10 +973,10 @@
       '*': { proj: { waveAmp: 14, waveFreq: 7 } }
     },
     archer: {
-      k_ground: { proj: { vAngle: 34, gravity: 900, accel: 260, maxSpeed: 900 } },
-      k_ground_back: { proj: { vAngle: 28, gravity: 760, accel: 220, maxSpeed: 900 } },
+      k_ground: { proj: { vAngle: 51, gravity: 900, accel: 260, maxSpeed: 900 } },
+      k_ground_back: { proj: { vAngle: 42, gravity: 760, accel: 220, maxSpeed: 900 } },
       k_air_forward: { proj: { gravity: 420, accel: 220 } },
-      k_air_back: { proj: { vAngle: 24, gravity: 680, accel: 220 } }
+      k_air_back: { proj: { vAngle: 36, gravity: 680, accel: 220 } }
     },
     lin: {
       '*': { proj: { rehit: 0.22, pierce: true, linger: 0.2, w: 72, h: 64 } }
@@ -954,13 +989,14 @@
     },
     noa: {
       k_ground_back: { proj: { pull: 420, pullRange: 260 } },
-      k_air_back: { proj: { pull: 420, pullRange: 260 } }
+      k_air_back: { proj: { pull: 420, pullRange: 260 } },
+      '*': { proj: { status2: { type: 'mark', dur: 2.0 } } }
     },
     titania: {
       '*': { proj: { gravity: 500, bounce: 2, bounceDamp: 0.55 } }
     },
     giselle: {
-      k_ground: { proj: { sizeMul: 5 } },
+      k_ground: { proj: { sizeMul: 5, damage: 2 } },
       '*': { proj: { linger: 0.24 } }
     },
     kagura: {
@@ -968,7 +1004,7 @@
       '*': { proj: { noLaunch: true, pierce: true } }
     },
     mira: {
-      '*': { proj: { erraticAmp: 0.75, erraticFreq: 11, damageScale: 0.3 } }
+      '*': { proj: { erraticAmp: 0.75, erraticFreq: 11, damage: 13.34, damageScale: 1, status2: { type: 'root', dur: 0.5 } } }
     }
   };
 
@@ -983,4 +1019,8 @@
     SS.CHAR_BY_ID[c.id] = c;
   });
   if (SS.applyProjectileBalance) extras.forEach(function (c) { SS.applyProjectileBalance(c); });
+  if (SS.applyRecoveryArmor) {
+    SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
+  }
+  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 2);
 })(typeof window !== 'undefined' ? window : globalThis);

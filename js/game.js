@@ -76,7 +76,7 @@
   }
 
   // マーク（時限爆弾）の基本性能
-  const MARK_BOMB = { damage: 10, bkb: 360, kbg: 4.5, angle: 64 };
+  const MARK_BOMB = { damage: 2.6, bkb: 360, kbg: 4.5, angle: 64 };
   function makeStatus() {
     return {
       burn: 0, burnDps: 0, poison: 0, poisonDps: 0,
@@ -536,8 +536,17 @@
           f.dashT = 0;
         }
         const base = key + (f.grounded ? '_ground' : '_air');
-        if (dir !== 0) ctx = base + (dir === f.facing ? '_forward' : '_back');
-        else ctx = base;
+        if (dir !== 0) {
+          let back = dir !== f.facing;
+          if (!back) {
+            const opp = this.other(f);
+            if (opp && !opp.dead) {
+              const toward = opp.x >= f.x ? 1 : -1;
+              if (dir === -toward) back = true;
+            }
+          }
+          ctx = base + (back ? '_back' : '_forward');
+        } else ctx = base;
         if (!f.grounded && key === 'k') {
           if (f.airSpecialUsed) return false;
           f.airSpecialUsed = true;
