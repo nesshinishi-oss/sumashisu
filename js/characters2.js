@@ -321,7 +321,7 @@
     profile: '長身の槍使い。間合いの外から雷槍を突き込み、帯電した突進で一気に距離を詰める。大振りだが一撃のリーチと火力は随一。',
     theme: 'thunder',
     colors: { main: '#ffd23f', sub: '#7df9ff', dark: '#3a2d78', light: '#fff9db', glow: '#ffe066', skin: '#ffe1c4', hair: '#ffe86b', hair2: '#8fe9ff' },
-    stats: { weight: 96, runSpeed: 392, airSpeed: 330, jumpVel: 835, airJumpVel: 790, gravity: 2380, fallSpeed: 1090, hurtW: 38, hurtH: 86, height: 90 },
+    stats: { weight: 100, runSpeed: 392, airSpeed: 330, jumpVel: 835, airJumpVel: 790, gravity: 2380, fallSpeed: 1090, hurtW: 38, hurtH: 86, height: 90 },
     glyph: ['間合い', '貫通', '上昇'],
     moves: buildMoves({
       speed: 0.95, power: 1.06, reach: 78, effect: 'thrust', projKind: 'bolt',
@@ -797,11 +797,11 @@
       k_air_back: { status: { type: 'freeze', dur: 0.75 } }
     },
     raika: {
-      k_ground: { status: { type: 'shock', dur: 0.55 } },
-      kGF: { status: { type: 'shock', dur: 0.5 } },
-      kGB: { status: { type: 'shock', dur: 0.45 } },
-      kAF: { status: { type: 'shock', dur: 0.5 } },
-      l: { status: { type: 'shock', dur: 0.6 } }
+      k_ground: { status: { type: 'shock', dur: 1 } },
+      kGF: { status: { type: 'shock', dur: 0.8 } },
+      kGB: { status: { type: 'shock', dur: 0.7 } },
+      kAF: { status: { type: 'shock', dur: 0.7 } },
+      l: { status: { type: 'shock', dur: 0.8 } }
     },
     marin: {
       j_ground: { hitScale: { w: 1.45, h: 1.45 } },
