@@ -791,10 +791,10 @@
    * --------------------------------------------------------- */
   const TRAITS = {
     yuki: {
-      '*': { hit: { status: { type: 'freeze', dur: 1.4 } } },
+      '*': { hit: { status: { type: 'freeze', dur: 0.63 } } },
       k_ground: { status: { type: 'freeze', dur: 1.4 } },
-      k_ground_back: { status: { type: 'freeze', dur: 1.0 } },
-      k_air_back: { status: { type: 'freeze', dur: 1.0 } }
+      k_ground_back: { status: { type: 'freeze', dur: 0.45 } },
+      k_air_back: { status: { type: 'freeze', dur: 0.45 } }
     },
     raika: {
       k_ground: { status: { type: 'shock', dur: 0.55 } },
