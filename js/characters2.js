@@ -516,7 +516,7 @@
       air: { hits: 2, dmg: [3, 5], size: 1.0 },
       airF: { dmg: 9, w: 78, h: 64 },
       airB: { dmg: 9, w: 82, h: 68 },
-      kGround: { proj: { ox: 58, oy: -52, speed: 790, vAngle: 0, w: 46, h: 22, life: 2.3, damage: 8, angle: 28, bkb: 300, kbg: 4.0 } },
+      kGround: { proj: { ox: 58, oy: -52, speed: 790, vAngle: 0, w: 46, h: 22, life: 2.3, damage: 32, angle: 28, bkb: 300, kbg: 4.0 } },
       kGF: { vx: 480, dmg: 11, dur: 0.58, w: 84, h: 60, y: -44, effect: 'kick', angle: 38, bkb: 360, kbg: 7.2 },
       kGB: { dmg: 8, proj: { ox: -52, oy: -50, speed: 720, w: 42, h: 20, life: 1.6, damage: 6, angle: 28, bkb: 295, kbg: 3.4 } },
       kAir: { lift: -170, dmg: 7, w: 118, h: 88 },
