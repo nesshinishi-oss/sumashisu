@@ -263,6 +263,7 @@
         if (fst.shock > 0) fst.shock = Math.max(0, fst.shock - dt);
         if (fst.slow > 0) fst.slow = Math.max(0, fst.slow - dt);
         if (fst.root > 0) fst.root = Math.max(0, fst.root - dt);
+        if (fst.freeze > 0) fst.freeze = Math.max(0, fst.freeze - dt);
         if (fst.mark > 0) {
           const markBefore = fst.mark;
           fst.mark = Math.max(0, fst.mark - dt);
@@ -300,10 +301,13 @@
         if (fst.poison <= 0) fst.poisonDps = 0;
       }
 
-      // 氷結中は行動不能
-      if (fst && fst.freeze > 0) {
-        fst.freeze = Math.max(0, fst.freeze - dt);
-        f.vx = approach(f.vx, 0, 2400 * dt);
+      // 氷結中は行動不能（吹っ飛び中はそのまま飛ばす）
+      if (fst && fst.freeze > 0 && f.state !== 'hitstun') {
+        if (f.state !== 'freeze') {
+          f.state = 'freeze'; f.stateT = 0;
+          f.move = null; f.moveKey = null; f.hitGroups = {};
+        }
+        if (f.grounded) f.vx = approach(f.vx, 0, 2400 * dt);
         if (!f.grounded) {
           const falling = f.vy > 0;
           const grav = f.char.stats.gravity * (falling ? FALL.hitstunGravityScale : 1);
@@ -319,6 +323,9 @@
         }
         this.checkKO(f);
         return;
+      }
+      if (f.state === 'freeze' && (!fst || fst.freeze <= 0)) {
+        f.state = 'free'; f.stateT = 0; f.hitstun = 0; f.hitGroups = {};
       }
 
       // 復活待ち
@@ -911,9 +918,12 @@
         s.poisonDps = Math.max(s.poisonDps || 0, status.dps || 1.5);
       } else if (type === 'freeze') {
         s.freeze = Math.max(s.freeze, dur);
-        victim.state = 'freeze'; victim.stateT = 0;
-        victim.move = null; victim.moveKey = null; victim.hitGroups = {};
-        victim.vx *= 0.2;
+        // 吹っ飛び中は氷結させてもノックバックを止めない
+        if (victim.state !== 'hitstun') {
+          victim.state = 'freeze'; victim.stateT = 0;
+          victim.move = null; victim.moveKey = null; victim.hitGroups = {};
+          victim.vx *= 0.2;
+        }
       } else if (type === 'shock') {
         s.shock = Math.max(s.shock, dur);
         victim.hitstun = Math.max(victim.hitstun || 0, dur * 0.55);
