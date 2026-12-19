@@ -792,7 +792,7 @@
   const TRAITS = {
     yuki: {
       '*': { hit: { status: { type: 'freeze', dur: 0.73 } } },
-      k_ground: { status: { type: 'freeze', dur: 1.6 } },
+      k_ground: { status: { type: 'freeze', dur: 1.4 } },
       k_ground_back: { status: { type: 'freeze', dur: 0.75 } },
       k_air_back: { status: { type: 'freeze', dur: 0.75 } }
     },
@@ -1033,5 +1033,5 @@
   if (SS.applyRecoveryArmor) {
     SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
   }
-  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 1.55);
+  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 1.5);
 })(typeof window !== 'undefined' ? window : globalThis);
