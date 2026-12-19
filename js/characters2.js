@@ -524,7 +524,7 @@
       kAB: { proj: { ox: -46, oy: -48, speed: 640, w: 42, h: 20, life: 0.8, damage: 6, angle: 30, bkb: 295, kbg: 3.2 } },
       L: { vy: -950, vx: 75, drift: 0.9, dmg: 10, hw: 82, hh: 114 }
     }, ['弓打ち二連', '三日月弓打ち', '返し弓', 'ムーンサルト', '弦月蹴り', '後ろ弓打ち', 'ムーンアロー', 'スカイキック', '後方月光矢', 'トワイライトバースト', '降月の矢', '後方跳び矢', '月昇ライズ']),
-    range: 10, projectileMove: 'k_ground', projRange: 100
+    range: 60, projectileMove: 'k_ground', projRange: 900
   };
 
   /* ---------------------------------------------------------
@@ -973,10 +973,10 @@
       '*': { proj: { waveAmp: 14, waveFreq: 7 } }
     },
     archer: {
-      k_ground: { proj: { vAngle: 51, gravity: 900, accel: 260, maxSpeed: 900 } },
-      k_ground_back: { proj: { vAngle: 42, gravity: 760, accel: 220, maxSpeed: 900 } },
+      k_ground: { proj: { vAngle: 70, gravity: 2000, accel: 260, maxSpeed: 900 } },
+      k_ground_back: { proj: { vAngle: 0, gravity: 760, accel: 220, maxSpeed: 900 } },
       k_air_forward: { proj: { gravity: 420, accel: 220 } },
-      k_air_back: { proj: { vAngle: 36, gravity: 680, accel: 220 } }
+      k_air_back: { proj: { vAngle: 0, gravity: 680, accel: 220 } }
     },
     lin: {
       '*': { proj: { rehit: 0.22, pierce: true, linger: 0.2, w: 72, h: 64 } }
