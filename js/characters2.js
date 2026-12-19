@@ -916,7 +916,7 @@
       l: { status: { type: 'root', dur: 0.5 } }
     },
     giselle: {
-      k_ground: { status: { type: 'poison', dur: 2.6, dps: 2.2 }, proj: { speed: 360, life: 1.5, rehit: 0.55, pierce: true, w: 56, h: 56, gravity: 60 } },
+      k_ground: { status: { type: 'poison', dur: 2.6, dps: 1 }, proj: { speed: 360, life: 2.5, rehit: 0.25, pierce: true, w: 56, h: 56, gravity: 60 } },
       kGF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
       kGB: { status: { type: 'poison', dur: 2.2, dps: 2.0 }, proj: { rehit: 0.6, pierce: true, life: 1.1 } },
       kAF: { status: { type: 'poison', dur: 2.0, dps: 1.6 } },
@@ -1027,7 +1027,7 @@
     (noxShuriken.spawns || []).forEach(function (sp) {
       if (sp.t != null) lastShot = Math.max(lastShot, sp.t);
     });
-    noxShuriken.dur = Math.round((lastShot + 1.7) * 1000) / 1000;
+    noxShuriken.dur = Math.round((lastShot + 1.1) * 1000) / 1000;
   }
 
   if (SS.applyRecoveryArmor) {
