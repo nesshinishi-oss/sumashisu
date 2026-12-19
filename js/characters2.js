@@ -516,7 +516,7 @@
       air: { hits: 2, dmg: [3, 5], size: 1.0 },
       airF: { dmg: 9, w: 78, h: 64 },
       airB: { dmg: 9, w: 82, h: 68 },
-      kGround: { proj: { ox: 58, oy: -52, speed: 790, vAngle: 0, w: 46, h: 22, life: 1.15, damage: 8, angle: 0, bkb: 300, kbg: 4.0 } },
+      kGround: { proj: { ox: 58, oy: -52, speed: 790, vAngle: 0, w: 46, h: 22, life: 1.15, damage: 8, angle: 28, bkb: 300, kbg: 4.0 } },
       kGF: { vx: 480, dmg: 11, dur: 0.58, w: 84, h: 60, y: -44, effect: 'kick', angle: 38, bkb: 360, kbg: 7.2 },
       kGB: { dmg: 8, proj: { ox: -52, oy: -50, speed: 720, w: 42, h: 20, life: 0.8, damage: 6, angle: 28, bkb: 295, kbg: 3.4 } },
       kAir: { lift: -170, dmg: 7, w: 118, h: 88 },
@@ -524,7 +524,7 @@
       kAB: { proj: { ox: -46, oy: -48, speed: 640, w: 42, h: 20, life: 0.8, damage: 6, angle: 30, bkb: 295, kbg: 3.2 } },
       L: { vy: -950, vx: 75, drift: 0.9, dmg: 10, hw: 82, hh: 114 }
     }, ['弓打ち二連', '三日月弓打ち', '返し弓', 'ムーンサルト', '弦月蹴り', '後ろ弓打ち', 'ムーンアロー', 'スカイキック', '後方月光矢', 'トワイライトバースト', '降月の矢', '後方跳び矢', '月昇ライズ']),
-    range: 60, projectileMove: 'k_ground', projRange: 900
+    range: 10, projectileMove: 'k_ground', projRange: 900
   };
 
   /* ---------------------------------------------------------
