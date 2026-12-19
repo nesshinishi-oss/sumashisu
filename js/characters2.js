@@ -1027,7 +1027,7 @@
     (noxShuriken.spawns || []).forEach(function (sp) {
       if (sp.t != null) lastShot = Math.max(lastShot, sp.t);
     });
-    noxShuriken.dur = Math.round((lastShot + 1.1) * 1000) / 1000;
+    noxShuriken.dur = Math.round((lastShot + 0.5) * 1000) / 1000;
   }
 
   if (SS.applyRecoveryArmor) {
