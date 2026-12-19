@@ -362,7 +362,7 @@
       air: { hits: 2, dmg: [4, 6], size: 1.06 },
       airF: { dmg: 10, w: 88, h: 64 },
       airB: { dmg: 10, w: 90, h: 76 },
-      kGround: { proj: { ox: 66, oy: -50, speed: 560, vAngle: 0, w: 44, h: 34, life: 1.0, damage: 7, angle: 34, bkb: 300, kbg: 3.4, wobble: 10 } },
+      kGround: { proj: { ox: 66, oy: -50, speed: 560, vAngle: 0, w: 44, h: 34, life: 1.0, damage: 26.67, angle: 34, bkb: 300, kbg: 3.4, wobble: 10 } },
       kGF: { vx: 540, hits: 2, dmgArr: [5, 8], dur: 0.60, w: 86, h: 68, y: -46 },
       kGB: { dmg: 10, proj: { ox: -56, oy: -48, speed: 540, w: 40, h: 32, life: 0.9, damage: 6, angle: 30, bkb: 295, kbg: 3.2, wobble: 8 } },
       kAir: { lift: -160, dmg: 8, w: 120, h: 92 },
