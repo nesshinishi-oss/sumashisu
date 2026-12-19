@@ -813,6 +813,7 @@
           cy: a.y + hb.y,
           w: hb.w, h: hb.h,
           damage: hb.damage, angle: hb.angle, bkb: hb.bkb, kbg: hb.kbg,
+          flatDamage: hb.flatDamage || 0,
           tag: a.attackTag || 'normal', status: hb.status || null, status2: hb.status2 || null,
           dir: hb.dir != null ? hb.dir : 1, effect: hb.effect || 'slash'
         });
@@ -829,7 +830,7 @@
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
       const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
-      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg);
+      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg) + (hit.flatDamage || 0);
       const dirSign = meta.dirSign || 1;
       const noLaunch = !!hit.noLaunch;
 

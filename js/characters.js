@@ -592,6 +592,11 @@
             hb.damage = Math.round(hb.damage * t.damageMul * 100) / 100;
           });
         }
+        if (t.damageFlat) {
+          (mv.hitboxes || []).forEach(function (hb) {
+            hb.flatDamage = Math.round(((hb.flatDamage || 0) + t.damageFlat) * 100) / 100;
+          });
+        }
         if (t.kbMul) {
           (mv.hitboxes || []).forEach(function (hb) {
             hb.bkb = Math.round(hb.bkb * t.kbMul * 100) / 100;
@@ -682,12 +687,12 @@
       l: { status: { type: 'mark', dur: 2.0 } }
     },
     garnet: {
-      j_ground: { damageMul: 1.1024 },
-      j_ground_forward: { damageMul: 1.1024 },
-      j_ground_back: { damageMul: 1.1024 },
-      j_air: { damageMul: 1.1024 },
-      j_air_forward: { damageMul: 1.1024 },
-      j_air_back: { damageMul: 1.1024 },
+      j_ground: { damageMul: 1.06, damageFlat: 4 },
+      j_ground_forward: { damageMul: 1.06, damageFlat: 4 },
+      j_ground_back: { damageMul: 1.06, damageFlat: 4 },
+      j_air: { damageMul: 1.06, damageFlat: 4 },
+      j_air_forward: { damageMul: 1.06, damageFlat: 4 },
+      j_air_back: { damageMul: 1.06, damageFlat: 4 },
       k_ground: { status: { type: 'root', dur: 0.8 }, proj: { pierce: true } },
       k_ground_back: { status: { type: 'root', dur: 0.7 }, proj: { pierce: true } },
       l: { status: { type: 'root', dur: 0.6 } }
