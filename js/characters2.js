@@ -1033,5 +1033,5 @@
   if (SS.applyRecoveryArmor) {
     SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
   }
-  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 1.25);
+  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.yuki) SS.applyRecoveryLag(SS.CHAR_BY_ID.yuki, 1.55);
 })(typeof window !== 'undefined' ? window : globalThis);
