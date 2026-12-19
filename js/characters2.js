@@ -945,7 +945,7 @@
   /* ---- 飛び道具の個性（追加16キャラ） ---- */
   const PROJ_TRAITS = {
     yuki: {
-      k_ground: { move: { charge: { t: 0.1 } }, proj: { speed: 1600 } },
+      k_ground: { move: { charge: { t: 0.2 } }, proj: { speed: 1500 } },
       k_ground_back: { proj: { speed: 840 } },
       k_air_back: { proj: { speed: 780 } },
       '*': { proj: { split: 2, splitKind: 'ice', splitSpread: 0.75, splitSpeed: 300 } }
