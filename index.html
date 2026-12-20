@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261217z">
+  <link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -155,6 +155,17 @@
             <h2>キャラクター選択 <small id="select-mode-label">CPU対戦</small></h2>
             <div class="select-level">CPUレベル <strong id="select-level-label">5</strong><span id="select-level-word">ふつう</span></div>
           </div>
+          <div class="card cpu-pick">
+            <div class="cpu-pick-head">
+              <h3>CPUのキャラクター</h3>
+              <span>現在：<strong id="cpu-char-label">おまかせ（毎回ランダム）</strong></span>
+            </div>
+            <div id="cpu-char-grid" class="cpu-char-grid" role="group" aria-label="CPUのキャラクター"></div>
+          </div>
+          <div class="pick-heading">
+            <h3>じぶんのキャラクター</h3>
+            <span>カードを選ぶか「おまかせ」でランダムに決定</span>
+          </div>
           <div id="select-cards" class="select-cards"></div>
           <div class="card select-detail">
             <div class="detail-left">
@@ -282,22 +293,22 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261217z"></script>
-  <script src="js/characters2.js?v=20261217z"></script>
-  <script src="js/game.js?v=20261217z"></script>
-  <script src="js/ai.js?v=20261217z"></script>
-  <script src="js/input.js?v=20261217z"></script>
-  <script src="js/audio.js?v=20261217z"></script>
-  <script src="js/sprites.js?v=20261217z"></script>
-  <script src="js/sprites2.js?v=20261217z"></script>
-  <script src="js/sprites3.js?v=20261217z"></script>
-  <script src="js/sprites4.js?v=20261217z"></script>
-  <script src="js/sprites5.js?v=20261217z"></script>
-  <script src="js/sprites6.js?v=20261217z"></script>
-  <script src="js/sprites7.js?v=20261217z"></script>
-  <script src="js/render.js?v=20261217z"></script>
-  <script src="js/net.js?v=20261217z"></script>
-  <script src="js/ui.js?v=20261217z"></script>
-  <script src="js/app.js?v=20261217z"></script>
+  <script src="js/characters.js?v=20261218a"></script>
+  <script src="js/characters2.js?v=20261218a"></script>
+  <script src="js/game.js?v=20261218a"></script>
+  <script src="js/ai.js?v=20261218a"></script>
+  <script src="js/input.js?v=20261218a"></script>
+  <script src="js/audio.js?v=20261218a"></script>
+  <script src="js/sprites.js?v=20261218a"></script>
+  <script src="js/sprites2.js?v=20261218a"></script>
+  <script src="js/sprites3.js?v=20261218a"></script>
+  <script src="js/sprites4.js?v=20261218a"></script>
+  <script src="js/sprites5.js?v=20261218a"></script>
+  <script src="js/sprites6.js?v=20261218a"></script>
+  <script src="js/sprites7.js?v=20261218a"></script>
+  <script src="js/render.js?v=20261218a"></script>
+  <script src="js/net.js?v=20261218a"></script>
+  <script src="js/ui.js?v=20261218a"></script>
+  <script src="js/app.js?v=20261218a"></script>
 </body>
 </html>

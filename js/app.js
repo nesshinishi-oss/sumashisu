@@ -16,6 +16,8 @@
     cpuLevel: 5,
     practice: false,
     selectedChar: 'akane',
+    charAuto: false,
+    cpuChar: 'auto',
     playerName: '',
     muted: false,
     lastCpuChar: null,
@@ -49,6 +51,9 @@
       state.practice = localStorage.getItem('ss_practice') === '1';
       const c = localStorage.getItem('ss_char');
       if (CHAR_IDS.indexOf(c) >= 0) state.selectedChar = c;
+      state.charAuto = localStorage.getItem('ss_char_auto') === '1';
+      const cpuChar = localStorage.getItem('ss_cpu_char');
+      state.cpuChar = (cpuChar === 'auto' || CHAR_IDS.indexOf(cpuChar) >= 0) ? cpuChar : 'auto';
       state.playerName = (localStorage.getItem('ss_name') || '').slice(0, 12);
       if (!state.playerName) state.playerName = 'プレイヤー' + (100 + Math.floor(Math.random() * 900));
       localStorage.setItem('ss_name', state.playerName);
@@ -84,7 +89,22 @@
   function selectChar(id) {
     if (CHAR_IDS.indexOf(id) < 0) return;
     state.selectedChar = id;
+    state.charAuto = false;
     saveSetting('ss_char', id);
+    saveSetting('ss_char_auto', '0');
+  }
+  function selectAutoChar() {
+    state.charAuto = true;
+    const avoid = [state.selectedChar];
+    if (state.cpuChar !== 'auto') avoid.push(state.cpuChar);
+    state.selectedChar = pickRandomChar(avoid);
+    saveSetting('ss_char', state.selectedChar);
+    saveSetting('ss_char_auto', '1');
+  }
+  function selectCpuChar(id) {
+    if (id !== 'auto' && CHAR_IDS.indexOf(id) < 0) return;
+    state.cpuChar = id;
+    saveSetting('ss_cpu_char', id);
   }
 
   /* =========================================================
@@ -359,6 +379,13 @@
     setTimeout(again, 500);
   }
 
+  function pickRandomChar(avoid) {
+    const list = Array.isArray(avoid) ? avoid : [avoid];
+    let pool = CHAR_IDS.filter(function (c) { return list.indexOf(c) < 0; });
+    if (!pool.length) pool = CHAR_IDS.slice();
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function pickCpuChar(myChar, avoidChar) {
     let pool = CHAR_IDS.filter(function (c) { return c !== myChar && c !== avoidChar; });
     if (!pool.length) pool = CHAR_IDS.filter(function (c) { return c !== myChar; });
@@ -366,12 +393,25 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  function startCpuMatch(cpuCharId) {
+  function startCpuMatch(cpuCharId, opts) {
+    opts = opts || {};
     resetMatchState();
     state.mode = 'cpu'; state.pov = 0;
+    // 自分のキャラが「おまかせ」なら、新しい対戦ごとに選び直す
+    if (opts.fresh && state.charAuto) {
+      const avoid = [state.selectedChar];
+      if (state.cpuChar !== 'auto') avoid.push(state.cpuChar);
+      state.selectedChar = pickRandomChar(avoid);
+      saveSetting('ss_char', state.selectedChar);
+    }
     const myChar = state.selectedChar;
-    let cpuChar = cpuCharId;
-    if (!cpuChar || CHAR_IDS.indexOf(cpuChar) < 0) {
+    // CPUのキャラは、指定があれば固定。おまかせのときだけ毎試合ランダムに選ぶ
+    let cpuChar = null;
+    if (cpuCharId && CHAR_IDS.indexOf(cpuCharId) >= 0) {
+      cpuChar = cpuCharId;
+    } else if (state.cpuChar !== 'auto' && CHAR_IDS.indexOf(state.cpuChar) >= 0) {
+      cpuChar = state.cpuChar;
+    } else {
       cpuChar = pickCpuChar(myChar, state.lastCpuChar);
     }
     state.lastCpuChar = cpuChar;
@@ -622,13 +662,31 @@
     on('btn-select-back', 'click', function () { SS.Audio.sfx('back'); go('home'); });
     const sc = $('select-cards');
     if (sc) sc.addEventListener('click', function (e) {
-      const b = e.target.closest ? e.target.closest('[data-select-char]') : null;
+      if (!e.target.closest) return;
+      const autoBtn = e.target.closest('[data-select-auto]');
+      if (autoBtn) {
+        selectAutoChar();
+        SS.Audio.sfx('click');
+        SS.UI.updateSelectDetail(state);
+        return;
+      }
+      const b = e.target.closest('[data-select-char]');
       if (!b) return;
       const id = b.getAttribute('data-select-char');
-      if (id === state.selectedChar) return;
+      if (id === state.selectedChar && !state.charAuto) return;
       selectChar(id);
       SS.Audio.sfx('click');
       SS.UI.updateSelectDetail(state);
+    });
+    const ccg = $('cpu-char-grid');
+    if (ccg) ccg.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-cpu-char]') : null;
+      if (!b) return;
+      const id = b.getAttribute('data-cpu-char');
+      if (id === state.cpuChar) return;
+      selectCpuChar(id);
+      SS.Audio.sfx('click');
+      SS.UI.renderCpuPick(state);
     });
     on('btn-start-cpu', 'click', function () { SS.Audio.sfx('go'); startCpuMatch(); });
 
@@ -828,7 +886,7 @@
       }
     } else {
       SS.Audio.sfx('go');
-      startCpuMatch(); // 再戦ごとにCPUキャラをランダムで変更（直前のキャラは避ける）
+      startCpuMatch(null, { fresh: true });
     }
   }
 
@@ -1017,7 +1075,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261217z');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261218a');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

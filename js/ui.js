@@ -143,16 +143,44 @@
   UI.renderSelect = function (state) {
     const cards = document.getElementById('select-cards');
     if (!cards) return;
-    cards.innerHTML = SS.CHARACTERS.map(function (c) {
-      const sel = c.id === state.selectedChar;
+    const autoSel = !!state.charAuto;
+    let html = '<button class="char-card auto-card' + (autoSel ? ' selected' : '') + '" data-select-auto="1" style="--c:#b6a6ff;--c2:#ffd166" aria-pressed="' + autoSel + '">' +
+      '<div class="char-card-art auto-art"><span class="auto-mark">?</span><span class="auto-sub">RANDOM</span></div>' +
+      '<div class="char-card-name">おまかせ</div>' +
+      '<div class="char-card-title">ランダムに決める</div>' +
+      '</button>';
+    html += SS.CHARACTERS.map(function (c) {
+      const sel = !autoSel && c.id === state.selectedChar;
       return '<button class="char-card' + (sel ? ' selected' : '') + '" data-select-char="' + c.id + '" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '" aria-pressed="' + sel + '">' +
         '<div class="char-card-art">' + spriteCanvas(c.id, { baseY: 0.9 }) + '</div>' +
         '<div class="char-card-name">' + esc(c.name) + '</div>' +
         '<div class="char-card-title">' + esc(c.title) + '</div>' +
         '</button>';
     }).join('');
+    cards.innerHTML = html;
+    UI.renderCpuPick(state);
     UI.updateSelectDetail(state);
     if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews(cards);
+  };
+
+  UI.renderCpuPick = function (state) {
+    const grid = document.getElementById('cpu-char-grid');
+    if (!grid) return;
+    const cur = state.cpuChar || 'auto';
+    const autoSel = cur === 'auto';
+    let html = '<button class="cpu-char-btn auto' + (autoSel ? ' selected' : '') + '" data-cpu-char="auto" style="--c:#b6a6ff;--c2:#ffd166" aria-pressed="' + autoSel + '">' +
+      '<span class="cpu-char-dot"></span><span class="cpu-char-name">おまかせ</span></button>';
+    html += SS.CHARACTERS.map(function (c) {
+      const sel = cur === c.id;
+      return '<button class="cpu-char-btn' + (sel ? ' selected' : '') + '" data-cpu-char="' + c.id + '" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '" aria-pressed="' + sel + '">' +
+        '<span class="cpu-char-dot"></span><span class="cpu-char-name">' + esc(c.name) + '</span></button>';
+    }).join('');
+    grid.innerHTML = html;
+    const label = document.getElementById('cpu-char-label');
+    if (label) {
+      const c = autoSel ? null : SS.CHAR_BY_ID[cur];
+      label.textContent = c ? c.name : 'おまかせ（毎回ランダム）';
+    }
   };
 
   UI.updateSelectDetail = function (state) {
@@ -187,8 +215,10 @@
       }).join('');
     }
     const cards = document.querySelectorAll('#select-cards .char-card');
+    const autoSel = !!state.charAuto;
     for (let i = 0; i < cards.length; i++) {
-      const on = cards[i].getAttribute('data-select-char') === char.id;
+      const isAuto = cards[i].getAttribute('data-select-auto') === '1';
+      const on = isAuto ? autoSel : (!autoSel && cards[i].getAttribute('data-select-char') === char.id);
       cards[i].classList.toggle('selected', on);
       cards[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
