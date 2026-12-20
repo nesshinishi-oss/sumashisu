@@ -28,6 +28,19 @@
     /* Lv9 */ { atkCd: 0.16, atkProb: 1.0, skip: 0.06, spProb: 0.16, projProb: 0.44, projCd: 0.76, jumpProb: 0.11, jumpCd: 0.72, di: 0.95, rec: 1.0, recDelay: 0.03, guardAtk: 1.0, react: 0.008, evade: 1.0, punish: 1.0 }
   ];
 
+  /* ---- キャラ別の飛び道具使用傾向 ----
+   * 100 が最も多用し、4 が最も控えめ。数値は相対的な重みとして使う。
+   * 並び: カナデ > ジゼル > クロノ > アーチェ > ミラ > ソラ > カグラ > プリマ
+   *       > ノクス > ルミナ > リン > ユキ > ノア > ミント > ライカ > フローラ
+   *       > マリン > アカネ > ティタニア > ガーネット
+   * --------------------------------------------------------- */
+  const PROJ_USE_WEIGHTS = {
+    kanade: 100, giselle: 95, chrono: 88, archer: 82, mira: 75,
+    sora: 72, kagura: 65, prima: 63, nox: 59, lumina: 49,
+    lin: 42, yuki: 40, noa: 39, mint: 30, raika: 28,
+    flora: 14, marin: 12, akane: 11, titania: 6, garnet: 4
+  };
+
   /* ---- 技データから間合いの目安を計算（キャラごとにキャッシュ） ---- */
   const REACH = {};
   function moveReach(mv) {
@@ -136,6 +149,7 @@
       this.atkInfo = null;
       this.atkInfoKey = null;
       this.myReach = charId && SS.CHAR_BY_ID && SS.CHAR_BY_ID[charId] ? reachOf(SS.CHAR_BY_ID[charId]) : null;
+      this.projUseWeight = PROJ_USE_WEIGHTS[charId] != null ? PROJ_USE_WEIGHTS[charId] : 50;
       this.oppReach = null;
       this.oppReachId = null;
       this.edgeSide = 0;
@@ -210,6 +224,63 @@
       return best;
     }
 
+    /* ---- 飛び道具を使うかどうか ----
+     * 相手のダメージが少ないほど使いやすくする。
+     * 近距離技が届かない間合いでは、接近より先に飛び道具を検討する。
+     * --------------------------------------------------------- */
+    projectileDamageFactor(opp) {
+      const pct = Math.max(0, opp && opp.percent ? opp.percent : 0);
+      return 1 - 0.7 * (pct / (pct + 70));
+    }
+
+    projectileChance(opp, opts) {
+      const o = opts || {};
+      const base = o.base != null ? o.base : this.p.projProb;
+      const weight = this.projUseWeight != null ? this.projUseWeight : 50;
+      const boost = o.boost != null ? o.boost : 1.5;
+      const chance = base * (weight / 100) * this.projectileDamageFactor(opp) * boost;
+      return Math.max(0, Math.min(0.95, chance));
+    }
+
+    tryProjectile(me, opp, adx, dy, dirToOpp, facingOpp, opts) {
+      const o = opts || {};
+      const char = me.char;
+      const myReach = this.myReach || reachOf(char);
+      this.myReach = myReach;
+      const minDist = o.minDist != null ? o.minDist : myReach.norm;
+      const maxDist = o.maxDist != null ? o.maxDist : (char.projRange || 520) + 24;
+      const maxDy = o.maxDy != null ? o.maxDy : 180;
+      const pm = char.moves && char.moves[char.projectileMove || 'k_ground'];
+      if (!pm || !pm.spawns || !pm.spawns.length) return false;
+      if (me.dashT > 0 || this.projCd > 0) return false;
+      if (adx < minDist || adx > maxDist || Math.abs(dy) > maxDy) return false;
+      if (facingOpp) {
+        if (Math.random() >= this.projectileChance(opp, o)) {
+          this.projCd = 0.12 + Math.random() * 0.18;
+          return false;
+        }
+        // 方向キーを離して通常K（ニュートラル飛び道具）を確実に選ぶ
+        this.o.left = false;
+        this.o.right = false;
+        if (this.press('k')) {
+          // 発射確率と発射間隔の両方に「キャラ別の重み」と「相手ダメージ係数」を
+          // 反映し、実際の使用頻度が重みと係数に比例するようにする。
+          // 重み 100 のキャラが技の硬直で不利にならないよう、最低間隔を確保する。
+          const weight = Math.max(0.04, (this.projUseWeight != null ? this.projUseWeight : 50) / 100);
+          const dmgFactor = Math.max(0.05, this.projectileDamageFactor(opp));
+          const baseCycle = Math.max(this.p.projCd, 1.5);
+          const cycle = baseCycle / (weight * dmgFactor);
+          this.projCd = Math.max(0.05, cycle * (0.9 + Math.random() * 0.2));
+          return true;
+        }
+        this.projCd = 0.08;
+        return false;
+      }
+      // 向き直りはこのフレームだけにして、次のフレームで発射を狙う
+      this.hold(dirToOpp);
+      return true;
+    }
+
     /* ---- ダッシュ開始（0:解除 / 2:1回目 / 3:解除 / 4:2回目） ---- */
     startDash(dir, mode, time) {
       const d = dir >= 0 ? 1 : -1;
@@ -251,9 +322,7 @@
       const nearReach = char.range * 0.78;
       const useNeutral = facingOpp && adx <= nearReach && Math.random() < 0.42;
       this.hold(dirToOpp);
-      if (useNeutral && !this.press('j')) {
-        if (this.press('j')) { this.attackCd = p.atkCd + (extraCd || 0); return true; }
-      } else if (useNeutral) {
+      if (useNeutral && this.press('j')) {
         this.attackCd = p.atkCd + (extraCd || 0);
         return true;
       }
@@ -342,7 +411,6 @@
           this.diDecided = false;
           this.attackCd = Math.max(this.attackCd, 0.2);
           this.projCd = Math.max(this.projCd, 0.4 + Math.random() * 0.5);
-          this.invulnT = me.invuln || 0;
         }
       }
 
@@ -399,7 +467,7 @@
           const wantL = this.recTimer <= 0 && (needBoost && (risingNow || lastResort));
           const reach = (theme === 'garnet' ? 360 : 400) + (overStageX ? 140 : 0);
           if (wantL && (dxEdge < reach || underStage)) {
-            if (this.press('l')) { this.landT = 0.5; return; }
+            if (this.press('l')) return;
           }
         }
         return;
@@ -441,7 +509,6 @@
             this.dashPhase = 0; this.evadeJumpT = 0; this.airDirT = 0;
             this.projDodgeT = 0.36;
             this.dodgeCd = 0.42 - 0.2 * lvlT;
-            this.dodgeRoll = 1;
             if (me.x < STAGE.x1 + 44) o.right = true; else if (me.x > STAGE.x2 - 44) o.left = true;
             if (this.press('jump')) { this.jumpHold = 0.24; return; }
           } else if (roomAway >= 90) {
@@ -502,15 +569,14 @@
             return;
           }
           if (!facingOpp) { this.hold(dirToOpp); return; }
-          // 飛び道具で牽制
-          const projR = char.projRange + 40;
-          if (me.dashT <= 0 && this.projCd <= 0 && adx < projR && adx > 20 && Math.abs(dy) < 310) {
-            if (Math.random() < 0.38 + 0.58 * lvlT) {
-              if (this.press('k')) { this.projCd = Math.max(0.3, p.projCd * 0.8 + Math.random() * 0.25); return; }
-            } else {
-              this.projCd = 0.22;
-            }
-          }
+          // 飛び道具で牽制（キャラ別の得意度と相手のダメージ量を反映）
+          if (this.tryProjectile(me, opp, adx, dy, dirToOpp, facingOpp, {
+            base: 0.38 + 0.58 * lvlT,
+            boost: 1,
+            minDist: 20,
+            maxDist: char.projRange + 40,
+            maxDy: 310
+          })) return;
           // 戻ってきた相手を迎撃
           const inReach = adx < char.range + 70 && dy > -120 && dy < 80;
           if (inReach && this.attackCd <= 0 && Math.random() < Math.min(1, p.guardAtk * 0.42)) {
@@ -521,7 +587,7 @@
               opp.y < STAGE.y + 190 && Math.random() < 0.08 + 0.3 * lvlT) {
             const room = dirToOpp < 0 ? me.x - (STAGE.x1 + 110) : (STAGE.x2 - 110) - me.x;
             if (room > 0) {
-              this.jumpHold = 0.085; this.airDir = dirToOpp; this.airDirT = 0.2; this.edgeJumpT = 0.5; this.jumpCd = 0.85;
+              this.jumpHold = 0.085; this.airDir = dirToOpp; this.airDirT = 0.2; this.jumpCd = 0.85;
               if (this.press('jump')) return;
             }
           }
@@ -534,7 +600,7 @@
         if (this.attackCd <= 0 && adx < 98 && dy > -120 && dy < 75 && Math.abs(me.vy) < 700) {
           const canF = me.x + dirToOpp * 150 > STAGE.x1 - 6 && me.x + dirToOpp * 150 < STAGE.x2 + 6;
           if (canF) this.hold(dirToOpp);
-          if (this.press('j')) { this.attackCd = p.atkCd; this.edgeJumpT = 0; return; }
+          if (this.press('j')) { this.attackCd = p.atkCd; return; }
         }
         let drift = 0;
         if (this.airDirT > 0) { this.airDirT = Math.max(0, this.airDirT - DT); drift = this.airDir; }
@@ -697,6 +763,10 @@
       const safeDist = oppNorm + 12;              // 相手の通常攻撃が届かない距離
       const myCd = this.attackCd;
 
+      // 近距離技が届かない間合いでは、まず飛び道具を検討する。
+      // 相手のダメージが少ないほど撃ちやすく、キャラ別の重みで頻度を変える。
+      if (adx > myReach.norm && this.tryProjectile(me, opp, adx, dy, dirToOpp, facingOpp)) return;
+
       // 画面外への追い込み・端際で下がる余裕
       if (myCd > 0.02) {
         // クールダウン中は相手の間合いから離れて間合いを整える
@@ -712,15 +782,6 @@
           }
           if (roomAway > 16) this.hold(away);
           return;
-        }
-        // 飛び道具で牽制（相手の間合いより遠いとき）
-        if (me.dashT <= 0 && this.projCd <= 0 && adx > 130 && adx < char.projRange && Math.abs(dy) < 180) {
-          if (Math.random() < p.projProb) {
-            if (facingOpp) { if (this.press('k')) { this.projCd = p.projCd + Math.random() * 0.25; return; } }
-            else { this.hold(dirToOpp); return; }
-          } else {
-            this.projCd = 0.18 + Math.random() * 0.2;
-          }
         }
         // 遠ければ次の攻撃に備えて間合いまで詰める
         if (adx > safeDist + 80) {
@@ -851,6 +912,7 @@
   }
 
   AI.PARAMS = PARAMS;
+  AI.PROJ_USE_WEIGHTS = PROJ_USE_WEIGHTS;
   AI.reachOf = reachOf;
   SS.AI = AI;
 })(typeof window !== 'undefined' ? window : globalThis);
