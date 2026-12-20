@@ -41,6 +41,12 @@
     flora: 14, marin: 12, akane: 11, titania: 6, garnet: 4
   };
 
+  /* ---- 飛び道具を優先する近距離間合いの基準 ----
+   * 近距離技が届くかどうかの判定を実リーチの8割まで緩め、
+   * 届き際の間合いでも飛び道具を選びやすくする。
+   * --------------------------------------------------------- */
+  const PROJ_MELEE_REACH_RATIO = 0.8;
+
   /* ---- 技データから間合いの目安を計算（キャラごとにキャッシュ） ---- */
   const REACH = {};
   function moveReach(mv) {
@@ -247,7 +253,7 @@
       const char = me.char;
       const myReach = this.myReach || reachOf(char);
       this.myReach = myReach;
-      const minDist = o.minDist != null ? o.minDist : myReach.norm;
+      const minDist = o.minDist != null ? o.minDist : myReach.norm * PROJ_MELEE_REACH_RATIO;
       const maxDist = o.maxDist != null ? o.maxDist : (char.projRange || 520) + 24;
       const maxDy = o.maxDy != null ? o.maxDy : 180;
       const pm = char.moves && char.moves[char.projectileMove || 'k_ground'];
@@ -764,9 +770,10 @@
       const safeDist = oppNorm + 12;              // 相手の通常攻撃が届かない距離
       const myCd = this.attackCd;
 
-      // 近距離技が届かない間合いでは、まず飛び道具を検討する。
-      // 相手のダメージが少ないほど撃ちやすく、キャラ別の重みで頻度を変える。
-      if (adx > myReach.norm && this.tryProjectile(me, opp, adx, dy, dirToOpp, facingOpp)) return;
+      // 近距離技が届くかどうかの判定を緩め（実リーチの8割より遠ければ）、
+      // まず飛び道具を検討する。相手のダメージが少ないほど撃ちやすく、
+      // キャラ別の重みで頻度を変える。
+      if (adx > myReach.norm * PROJ_MELEE_REACH_RATIO && this.tryProjectile(me, opp, adx, dy, dirToOpp, facingOpp)) return;
 
       // 画面外への追い込み・端際で下がる余裕
       if (myCd > 0.02) {
