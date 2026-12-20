@@ -256,7 +256,7 @@
       if (adx < minDist || adx > maxDist || Math.abs(dy) > maxDy) return false;
       if (facingOpp) {
         if (Math.random() >= this.projectileChance(opp, o)) {
-          this.projCd = 0.12 + Math.random() * 0.18;
+          this.projCd = 0.06 + Math.random() * 0.09;
           return false;
         }
         // 方向キーを離して通常K（ニュートラル飛び道具）を確実に選ぶ
@@ -265,10 +265,11 @@
         if (this.press('k')) {
           // 発射確率と発射間隔の両方に「キャラ別の重み」と「相手ダメージ係数」を
           // 反映し、実際の使用頻度が重みと係数に比例するようにする。
+          // 全キャラの飛び道具使用頻度が従来の約2倍になるよう、間隔を短縮する。
           // 重み 100 のキャラが技の硬直で不利にならないよう、最低間隔を確保する。
           const weight = Math.max(0.04, (this.projUseWeight != null ? this.projUseWeight : 50) / 100);
           const dmgFactor = Math.max(0.05, this.projectileDamageFactor(opp));
-          const baseCycle = Math.max(this.p.projCd, 1.5);
+          const baseCycle = Math.max(this.p.projCd, 1.5) * 0.45;
           const cycle = baseCycle / (weight * dmgFactor);
           this.projCd = Math.max(0.05, cycle * (0.9 + Math.random() * 0.2));
           return true;
