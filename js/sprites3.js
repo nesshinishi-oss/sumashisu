@@ -265,13 +265,42 @@
     return c;
   }
 
+  /* ブラウザにキャンバスの内容を破棄されていないか時々確認する
+   * （タブ非表示・メモリ逼迫・GPU リセットなどで中身が消えると背景が真っ暗になるため） */
+  function nowMs() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+  function canvasHasPixel(c, x, y) {
+    if (!c || !c.width || !c.height) return false;
+    try {
+      const g = c.getContext('2d');
+      if (!g) return false;
+      const d = g.getImageData(x, y, 1, 1).data;
+      return !!(d && d[3] > 0);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  SP._bgCheck = 0;
   SP.getBg = function () {
-    if (!SP._bg) SP._bg = buildBg();
+    const now = nowMs();
+    let needBuild = !SP._bg;
+    if (!needBuild && now - SP._bgCheck > 500) {
+      SP._bgCheck = now;
+      // 左上は空グラデーションで必ず不透明
+      if (!canvasHasPixel(SP._bg, 8, 8)) needBuild = true;
+    }
+    if (needBuild) {
+      SP._bg = buildBg();
+      SP._bgCheck = now;
+    }
     return SP._bg;
   };
 
   SP._auroraCv = null;
   SP._auroraT = -99;
+  SP._auroraCheck = 0;
 
   function paintAurora(g, t) {
     g.setTransform(1, 0, 0, 1, 0, 0);
