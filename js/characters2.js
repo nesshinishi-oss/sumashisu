@@ -382,7 +382,7 @@
     profile: '小さな体でゆったりと宙を漂う音の魔術師。近接は頼りないが、音符の飛び道具を曲線的にばらまき、低重力で相手を翻弄する。',
     theme: 'sound',
     colors: { main: '#c78bff', sub: '#ffe08a', dark: '#43246b', light: '#f6ecff', glow: '#e3b3ff', skin: '#ffe5d6', hair: '#f2b5ff', hair2: '#fff1c2' },
-    stats: { weight: 86, runSpeed: 320, airSpeed: 400, jumpVel: 810, airJumpVel: 900, gravity: 1750, fallSpeed: 730, hurtW: 33, hurtH: 76, height: 72 },
+    stats: { weight: 86, runSpeed: 270, airSpeed: 400, jumpVel: 750, airJumpVel: 920, gravity: 1750, fallSpeed: 730, hurtW: 33, hurtH: 76, height: 72 },
     glyph: ['音色', '滞空', '近接苦手'],
     moves: buildMoves({
       speed: 1.04, power: 0.82, reach: 50, effect: 'blunt', projKind: 'note',
