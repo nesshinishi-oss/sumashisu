@@ -234,6 +234,7 @@ input:focus { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(92, 225, 230
 }
 .quick-status span:nth-child(2) { flex: 1; }
 .online-note { font-size: 12.5px; line-height: 1.75; color: rgba(200, 192, 240, 0.72); margin: 12px 0 0; font-weight: 600; }
+.online-note.warn { color: #ffe36e; background: rgba(255, 227, 110, 0.1); border: 1px solid rgba(255, 227, 110, 0.3); border-radius: 12px; padding: 9px 12px; }
 
 .howto { padding: 26px 30px 28px; }
 .block-title { font-size: 22px; margin: 0 0 16px; font-weight: 900; display: flex; align-items: center; gap: 10px; }

@@ -140,7 +140,13 @@ HUD の残機は ∞ 表示になり、相手を何度撃墜しても試合は�
 対戦後は「もういちど対戦」で同じメンバーのまま再戦できます（どちらが押しても開始）。
 
 同じ PC で試す場合は、ブラウザのタブを 2 つ開いてそれぞれルーム作成／参加してください。
-インターネット越しに遊ぶ場合は、ルーターで使用ポートを転送するか、トンネルサービス（ngrok など）で `server.py` を公開してください。
+LAN 内の別 PC から参加する場合は、サーバー PC の IP を使って `http://<サーバーPCのIP>:8000/` を開きます（例: `http://192.168.1.3:8000/`）。`http://<IP>:8000/?room=コード` で開くとルームコードが自動入力されます。
+
+**GitHub Pages（`https://…github.io/…`）から同じ Wi-Fi の `server.py` には直接接続できません。**
+GitHub Pages は HTTPS の静的配信で WebSocket サーバーを持たず、ブラウザが HTTPS ページから `ws://`（LAN の IP や `localhost:8000`）への接続を混合コンテンツとしてブロックするためです。`localhost` は相手 PC 自身を指します。
+- 同じ Wi-Fi で遊ぶ: 参加者は GitHub Pages ではなく `http://<サーバーPCのIP>:8000/` を開く（いちばん簡単）
+- GitHub Pages の URL を使いたい: `cloudflared tunnel --url http://localhost:8000` などで `server.py` を HTTPS/WSS 公開し、GitHub Pages 側の「接続先サーバー」欄に `wss://<公開ホスト>/ws` を入力する（またはトンネルの `https://…` URL 自体を全員が開く）
+- インターネット越しに遊ぶ場合も、ルーターのポート転送より HTTPS/WSS のトンネル公開が確実です。
 
 ---
 

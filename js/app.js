@@ -176,6 +176,52 @@
     else { pill.classList.add('offline'); pill.textContent = 'オフライン'; }
   }
 
+  function isHttpsPage() {
+    try { return !!(root.location && root.location.protocol === 'https:'); } catch (e) { return false; }
+  }
+
+  function isLanServerUrl(raw) {
+    try {
+      const host = new URL(raw, root.location.href).hostname.toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') return true;
+      if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
+      const m = /^172\.(\d+)\./.exec(host);
+      if (m) { const n = parseInt(m[1], 10); if (n >= 16 && n <= 31) return true; }
+      if (/\.local$/.test(host)) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  /* HTTPS（GitHub Pages 等）のページからは、ブラウザの混合コンテンツ制限により
+   * 同じWi-Fi内の server.py（ws://）へ直接接続できない。原因が伝わる文言にする。 */
+  function connectFailureMessage() {
+    const override = state.net && state.net.getServerUrl ? state.net.getServerUrl() : '';
+    if (isHttpsPage()) {
+      if (!override) {
+        return 'サーバーに接続できませんでした。HTTPSのページ（GitHub Pages）からは同じWi-Fi内のPCのサーバーへ直接接続できません。サーバーPCでは http://localhost:8000/、他のPCは http://（サーバーPCのIP）:8000/ を開いてください。';
+      }
+      if (/^ws:\/\//i.test(override)) {
+        return 'サーバーに接続できませんでした。HTTPSのページからは ws:// に接続できないため、http://localhost:8000/ か http://（サーバーPCのIP）:8000/ を開くか、接続先サーバー欄に wss://…/ws を指定してください。';
+      }
+      if (isLanServerUrl(override)) {
+        return 'サーバーに接続できませんでした。server.py は通常 ws:// です。HTTPSのページから同じWi-Fi内のPCへは直接接続できないため、http://localhost:8000/ か http://（サーバーPCのIP）:8000/ を開いてください。';
+      }
+      return 'サーバーに接続できませんでした。接続先サーバー欄の wss:// URL と、サーバーが起動しているか確認してください。';
+    }
+    return 'サーバーに接続できませんでした。接続先サーバー欄を確認するか、python server.py を起動してください。';
+  }
+
+  function setupHttpsNote() {
+    const note = $('online-https-note');
+    if (!note || !isHttpsPage()) return;
+    let host = '';
+    try { host = root.location.hostname; } catch (e) {}
+    if (host === 'localhost' || host === '127.0.0.1') return;
+    note.textContent = '※このページはHTTPS（GitHub Pages）です。同じWi-Fi内のPCのサーバーへ直接は接続できないため、サーバーPCは http://localhost:8000/、他のPCは http://（サーバーPCのIP）:8000/ を開いて参加してください。WSSサーバーを使う場合だけ上の欄に wss://…/ws を入力します。';
+    note.classList.remove('hidden');
+    note.hidden = false;
+  }
+
   function ensureConnected() {
     if (state.net.isOpen()) { state.online.connected = true; updateNetPill('online'); return Promise.resolve(); }
     updateNetPill('connecting');
@@ -185,7 +231,7 @@
       updateNetPill('offline');
       const tried = state.net.candidateUrls ? state.net.candidateUrls() : [];
       if (root.console && console.warn) console.warn('[SS] サーバーに接続できませんでした。試したURL:', tried);
-      SS.UI.toast('サーバーに接続できませんでした。接続先サーバー欄を確認するか、python server.py を起動してください。', 'error', 5200);
+      SS.UI.toast(connectFailureMessage(), 'error', 7000);
       SS.Audio.sfx('error');
       throw new Error('connect_failed');
     });
@@ -1155,7 +1201,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221a');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221b');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
@@ -1183,6 +1229,7 @@
     } catch (e) {}
 
     bindEvents();
+    setupHttpsNote();
     if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews($('screen-home'));
     go('home');
     updateNetPill('offline');
