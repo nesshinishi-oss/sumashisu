@@ -39,6 +39,8 @@
 
   let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
   let backdropDirty = true;
+  let lastBackdropCheck = 0;
+  let lastResultCheck = 0;
   let frameMsEma = 16, qualityTimer = 0, qualityNotified = false, lastErrorKey = '';
   let rafEma = 16.7, lastFrameAt = 0;
 
@@ -181,7 +183,9 @@
       state.online.connected = true; updateNetPill('online');
     }).catch(function () {
       updateNetPill('offline');
-      SS.UI.toast('サーバーに接続できませんでした。python server.py を起動してからお試しください。', 'error', 4600);
+      const tried = state.net.candidateUrls ? state.net.candidateUrls() : [];
+      if (root.console && console.warn) console.warn('[SS] サーバーに接続できませんでした。試したURL:', tried);
+      SS.UI.toast('サーバーに接続できませんでした。接続先サーバー欄を確認するか、python server.py を起動してください。', 'error', 5200);
       SS.Audio.sfx('error');
       throw new Error('connect_failed');
     });
@@ -640,6 +644,17 @@
         if (e.key === 'Enter') { e.preventDefault(); doJoinRoom(); }
       });
     }
+    // 接続先サーバー（空欄なら自動。LAN や公開サーバーに繋ぐときだけ指定する）
+    const serverInput = $('input-server');
+    if (serverInput) {
+      try { serverInput.value = root.localStorage.getItem('ss_ws_server') || ''; } catch (e) {}
+      const applyServer = function () { state.net.setServer(serverInput.value); };
+      serverInput.addEventListener('change', applyServer);
+      serverInput.addEventListener('blur', applyServer);
+      serverInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); applyServer(); serverInput.blur(); }
+      });
+    }
 
     // ホーム → 選択
     on('btn-go-select', 'click', function () { SS.Audio.sfx('select'); go('select'); });
@@ -809,6 +824,23 @@
         togglePause(true);
       }
     });
+    const redrawNow = function () {
+      backdropDirty = true;
+      lastBackdropCheck = 0;
+      if (state.renderer) state.renderer.needsRedraw = true;
+    };
+    const bdEl = $('backdrop');
+    if (bdEl && bdEl.addEventListener) {
+      bdEl.addEventListener('contextlost', function (e) { if (e && e.preventDefault) e.preventDefault(); });
+      bdEl.addEventListener('contextrestored', function () { resizeBackdrop(); redrawNow(); });
+    }
+    root.addEventListener('pageshow', function () {
+      lastRaf = 0; lastFrameAt = 0;
+      if (state.renderer) state.renderer.resize();
+      resizeBackdrop();
+      redrawNow();
+    });
+    root.addEventListener('focus', function () { redrawNow(); });
     doc.addEventListener('visibilitychange', function () {
       if (doc.hidden && state.screen === 'battle' && state.mode === 'cpu' && !state.paused && state.game && state.game.phase !== 'over') {
         togglePause(true);
@@ -816,7 +848,8 @@
       if (!doc.hidden) {
         if (state.renderer) state.renderer.resize();
         resizeBackdrop();
-        lastRaf = 0;
+        redrawNow();
+        lastRaf = 0; lastFrameAt = 0;
       }
     });
     root.addEventListener('resize', function () {
@@ -837,7 +870,7 @@
     if (root.ResizeObserver && $('screen-battle')) {
       try {
         const ro = new ResizeObserver(function () {
-          if (state.screen === 'battle' && state.renderer) state.renderer.resize();
+          if ((state.screen === 'battle' || state.screen === 'result') && state.renderer) state.renderer.resize();
         });
         ro.observe($('screen-battle'));
       } catch (e) {}
@@ -920,7 +953,9 @@
     if (!c) return;
     const dpr = Math.min(1.5, root.devicePixelRatio || 1);
     const w = root.innerWidth || 1280, h = root.innerHeight || 720;
-    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
+    // 同サイズでの再代入は内容を消すだけなので避ける
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
     bgInfo = { w: w, h: h, dpr: dpr };
     backdropDirty = true;
   }
@@ -971,12 +1006,57 @@
       updateBattleNet(now);
       return;
     }
-    // リザルトは背景・プレビューとも静止画のまま（再描画しない）
-    if (state.screen === 'result') return;
-    // ホーム・選択などの背景も、画面遷移やリサイズのときだけ 1 回描く
-    if (!backdropDirty) return;
-    backdropDirty = false;
-    drawBackdrop(0.8);
+    // 結果画面はバトルの最終フレームを背景に残す。
+    // リサイズやタブ復帰でキャンバスが消えても真っ暗にならないよう描き直す。
+    if (state.screen === 'result') {
+      if (!state.game || !state.renderer) return;
+      let need = backdropDirty || state.renderer.needsRedraw;
+      if (!need && now - lastResultCheck > 1500) {
+        lastResultCheck = now;
+        if (!canvasHasContent($('game-canvas'))) need = true;
+      }
+      if (need) {
+        try {
+          state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
+          backdropDirty = false;
+          lastResultCheck = now;
+        } catch (e) {
+          backdropDirty = true;
+          throw e;
+        }
+      }
+      return;
+    }
+    // ホーム・選択などの背景は画面遷移・リサイズ時に描く。
+    // ブラウザにキャンバス内容を破棄された場合に備えて、時々中身を確認して消えていれば描き直す。
+    if (!backdropDirty) {
+      if (now - lastBackdropCheck < 1500) return;
+      lastBackdropCheck = now;
+      if (backdropHasContent()) return;
+    }
+    try {
+      drawBackdrop(0.8);
+      backdropDirty = false;
+      lastBackdropCheck = now;
+    } catch (e) {
+      backdropDirty = true;
+      throw e;
+    }
+  }
+
+  function canvasHasContent(c) {
+    const ctx = c && c._ctx || (c && c.getContext ? (c._ctx = c.getContext('2d')) : null);
+    if (!c || !ctx || !c.width || !c.height) return false;
+    try {
+      const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+      return !!(d && d[3] > 0);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function backdropHasContent() {
+    return canvasHasContent($('backdrop'));
   }
 
   function reportRuntimeError(err, where) {
@@ -1075,7 +1155,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261218a');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221a');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

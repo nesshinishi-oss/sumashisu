@@ -5,6 +5,29 @@
 (function (root) {
   'use strict';
   const SS = root.SS || (root.SS = {});
+  const WS_PATH = '/ws';
+  const CONNECT_TIMEOUT_MS = 4500;
+  const SERVER_STORAGE_KEY = 'ss_ws_server';
+
+  /* 入力されたサーバー表記を WebSocket URL に正規化する
+   * 例: "192.168.1.10:8000" / "http://host:8000" / "wss://host/ws" */
+  function normalizeServerUrl(raw) {
+    let v = String(raw == null ? '' : raw).trim();
+    if (!v) return '';
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(v)) {
+      let secure = false;
+      try { secure = !!(root.location && root.location.protocol === 'https:'); } catch (e) {}
+      v = (secure ? 'wss://' : 'ws://') + v;
+    }
+    v = v.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://');
+    try {
+      const u = new URL(v);
+      if (!u.pathname || u.pathname === '/') u.pathname = WS_PATH;
+      return u.href;
+    } catch (e) {
+      return v;
+    }
+  }
 
   class Net {
     constructor(handlers) {
@@ -16,80 +39,215 @@
       this._pingTimer = null;
       this._connectPromise = null;
       this._manualClose = false;
+      this._connectToken = 0;
+      this._abortConnect = null;
+      this._serverOverride = '';
+      this._loadServerOverride();
+    }
+
+    _loadServerOverride() {
+      try {
+        const saved = root.localStorage && root.localStorage.getItem(SERVER_STORAGE_KEY);
+        if (saved) this._serverOverride = normalizeServerUrl(saved);
+      } catch (e) {}
+      try {
+        const loc = root.location;
+        const m = loc && /[?&](?:server|ws)=([^&#]+)/.exec(loc.search || '');
+        if (m) {
+          let raw = m[1];
+          try { raw = decodeURIComponent(raw.replace(/\+/g, ' ')); } catch (e) {}
+          this._serverOverride = normalizeServerUrl(raw);
+          try { if (root.localStorage) root.localStorage.setItem(SERVER_STORAGE_KEY, raw.trim()); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    setServer(raw) {
+      const clean = String(raw == null ? '' : raw).trim();
+      this._serverOverride = normalizeServerUrl(clean);
+      try {
+        if (root.localStorage) {
+          if (clean) root.localStorage.setItem(SERVER_STORAGE_KEY, clean);
+          else root.localStorage.removeItem(SERVER_STORAGE_KEY);
+        }
+      } catch (e) {}
+      if (!this.isOpen()) { this.url = null; this._connectToken++; }
+    }
+
+    getServerUrl() { return this._serverOverride || ''; }
+
+    /* 接続を試す URL の候補を優先順に返す。
+     * ・明示指定 (?server= / 設定欄) があればそれだけを使う
+     * ・同じ配信元に /ws があれば最優先
+     * ・別の静的サーバー（Live Server 等）や file:// で開いていても
+     *   同じマシンの server.py (既定ポート 8000) に繋げるようフォールバックする */
+    candidateUrls() {
+      const list = [];
+      const add = function (u) { if (u && list.indexOf(u) < 0) list.push(u); };
+      let explicit = this._serverOverride || '';
+      if (!explicit) {
+        try { explicit = root.localStorage ? (root.localStorage.getItem(SERVER_STORAGE_KEY) || '') : ''; } catch (e) {}
+        explicit = normalizeServerUrl(explicit);
+      }
+      if (explicit) {
+        add(explicit);
+        return list;
+      }
+      let loc = null;
+      try { loc = root.location; } catch (e) {}
+      if (loc && (loc.protocol === 'http:' || loc.protocol === 'https:')) {
+        const wsProto = loc.protocol === 'https:' ? 'wss://' : 'ws://';
+        add(wsProto + loc.host + WS_PATH);
+        if (loc.protocol === 'http:' && loc.hostname && loc.port !== '8000') {
+          add('ws://' + loc.hostname + ':8000' + WS_PATH);
+        }
+      }
+      add('ws://localhost:8000' + WS_PATH);
+      add('ws://127.0.0.1:8000' + WS_PATH);
+      return list;
     }
 
     defaultUrl() {
-      try {
-        const loc = root.location;
-        if (loc && (loc.protocol === 'http:' || loc.protocol === 'https:')) {
-          return (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/ws';
-        }
-      } catch (e) {}
-      return 'ws://localhost:8000/ws';
+      const list = this.candidateUrls();
+      return list[0] || ('ws://localhost:8000' + WS_PATH);
     }
 
     connect(url) {
-      if (this.ws && this.ws.readyState === 1) return Promise.resolve();
+      if (this.isOpen()) return Promise.resolve();
       if (this._connectPromise) return this._connectPromise;
-      url = url || this.url || this.defaultUrl();
-      this.url = url;
-      this._manualClose = false;
+
+      let candidates;
+      if (url) {
+        candidates = [normalizeServerUrl(url)];
+      } else {
+        candidates = this.candidateUrls();
+        // 直前に成功した接続先があれば最優先で試す
+        const prev = this.url ? normalizeServerUrl(this.url) : '';
+        if (prev) {
+          const at = candidates.indexOf(prev);
+          if (at > 0) { candidates.splice(at, 1); candidates.unshift(prev); }
+          else if (at < 0 && !this._serverOverride) candidates.unshift(prev);
+        }
+      }
+      candidates = candidates.filter(function (u, i, a) { return !!u && a.indexOf(u) === i; });
+      if (!candidates.length) candidates = ['ws://localhost:8000' + WS_PATH];
+
       const self = this;
+      const token = ++this._connectToken;
+      this._manualClose = false;
       this.state = 'connecting';
       if (this.handlers.onState) this.handlers.onState('connecting');
-      this._connectPromise = new Promise(function (resolve, reject) {
-        let settled = false;
-        let ws;
-        try { ws = new WebSocket(url); } catch (e) { self.state = 'closed'; self._connectPromise = null; reject(e); return; }
-        self.ws = ws;
-        const timeout = setTimeout(function () {
-          if (!settled) {
-            settled = true;
-            try { ws.close(); } catch (e) {}
-            self.state = 'closed'; self._connectPromise = null;
-            reject(new Error('timeout'));
-          }
-        }, 6000);
-        ws.onopen = function () {
-          clearTimeout(timeout);
-          if (ws !== self.ws) return;
-          self.state = 'open';
-          if (!settled) { settled = true; self._connectPromise = null; resolve(); }
-          if (self.handlers.onState) self.handlers.onState('open');
-          self._startPing();
-        };
-        ws.onmessage = function (ev) {
-          if (ws !== self.ws) return;
-          let msg;
-          try { msg = JSON.parse(ev.data); } catch (e) { return; }
-          if (msg && msg.type === 'pong') {
-            if (msg.t != null) self.rtt = Math.max(0, Date.now() - msg.t);
-            if (self.handlers.onRtt) self.handlers.onRtt(self.rtt);
-            return;
-          }
-          if (self.handlers.onMessage) self.handlers.onMessage(msg);
-        };
-        ws.onerror = function () {
-          if (!settled) {
-            settled = true;
+
+      let settledSync = false;
+      let idx = 0;
+      let lastError = 'connect_failed';
+      let finished = false;
+
+      const failAll = function (reason) {
+        lastError = reason || lastError;
+        if (finished) return;
+        finished = true;
+        settledSync = true;
+        self._abortConnect = null;
+        self._connectPromise = null;
+        self._stopPing();
+        self.state = 'closed';
+        self.ws = null;
+        if (self.handlers.onState) self.handlers.onState('closed');
+        rejectOuter(new Error(lastError));
+      };
+
+      let resolveOuter, rejectOuter;
+      const promise = new Promise(function (resolve, reject) {
+        resolveOuter = resolve;
+        rejectOuter = reject;
+
+        const tryNext = function () {
+          if (finished) return;
+          if (token !== self._connectToken) { failAll('canceled'); return; }
+          if (idx >= candidates.length) { failAll(lastError); return; }
+          const target = candidates[idx++];
+          let attemptSettled = false;
+          let ws;
+          try { ws = new WebSocket(target); } catch (e) { lastError = 'invalid_url'; tryNext(); return; }
+          self.ws = ws;
+
+          const failAttempt = function (reason) {
+            if (attemptSettled) return;
+            attemptSettled = true;
+            lastError = reason || lastError;
             clearTimeout(timeout);
-            self.state = 'closed'; self._connectPromise = null;
-            reject(new Error('connect_failed'));
+            if (self.ws === ws) self.ws = null;
+            try { ws.close(); } catch (e) {}
+            tryNext();
+          };
+
+          const timeout = setTimeout(function () { failAttempt('timeout'); }, CONNECT_TIMEOUT_MS);
+
+          ws.onopen = function () {
+            if (attemptSettled || token !== self._connectToken || self.ws !== ws) {
+              try { ws.close(); } catch (e) {}
+              return;
+            }
+            attemptSettled = true;
+            clearTimeout(timeout);
+            self.url = target;
+            self.state = 'open';
+            self._abortConnect = null;
+            self._connectPromise = null;
+            finished = true;
+            resolveOuter();
+            if (self.handlers.onUrl) self.handlers.onUrl(target);
+            if (self.handlers.onState) self.handlers.onState('open');
+            self._startPing();
+          };
+          ws.onmessage = function (ev) {
+            if (ws !== self.ws) return;
+            let msg;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (msg && msg.type === 'pong') {
+              if (msg.t != null) self.rtt = Math.max(0, Date.now() - msg.t);
+              if (self.handlers.onRtt) self.handlers.onRtt(self.rtt);
+              return;
+            }
+            if (self.handlers.onMessage) self.handlers.onMessage(msg);
+          };
+          ws.onerror = function () {
+            if (!attemptSettled) failAttempt('connect_failed');
+          };
+          ws.onclose = function () {
+            if (ws !== self.ws) return;
+            clearTimeout(timeout);
+            if (!attemptSettled) { failAttempt(lastError); return; }
+            const wasOpen = self.state === 'open';
+            self.state = 'closed';
+            self._stopPing();
+            self.ws = null;
+            self._connectPromise = null;
+            if (self.handlers.onState) self.handlers.onState('closed');
+            if (wasOpen && !self._manualClose && self.handlers.onClose) self.handlers.onClose();
+          };
+        };
+
+        self._abortConnect = function (reason) {
+          if (finished) return;
+          finished = true;
+          const ws = self.ws;
+          self.ws = null;
+          if (ws) {
+            try { ws.onclose = null; ws.close(); } catch (e) {}
           }
-        };
-        ws.onclose = function () {
-          clearTimeout(timeout);
-          if (ws !== self.ws) return;
-          const wasOpen = self.state === 'open';
-          self.state = 'closed';
-          self._stopPing();
+          self._abortConnect = null;
           self._connectPromise = null;
-          if (!settled) { settled = true; reject(new Error('closed')); }
-          if (self.handlers.onState) self.handlers.onState('closed');
-          if (wasOpen && !self._manualClose && self.handlers.onClose) self.handlers.onClose();
+          self.state = 'closed';
+          rejectOuter(new Error(reason || 'canceled'));
         };
+
+        tryNext();
       });
-      return this._connectPromise;
+
+      this._connectPromise = settledSync ? null : promise;
+      return promise;
     }
 
     _startPing() {
@@ -119,6 +277,12 @@
     close(manual) {
       this._manualClose = manual !== false;
       this._stopPing();
+      this._connectToken++;
+      if (this._abortConnect) {
+        const abort = this._abortConnect;
+        this._abortConnect = null;
+        try { abort('closed'); } catch (e) {}
+      }
       if (this.ws) {
         try { this.ws.close(); } catch (e) {}
       }

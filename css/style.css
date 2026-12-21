@@ -225,6 +225,8 @@ input:focus { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(92, 225, 230
 .join-row { display: flex; gap: 8px; position: relative; z-index: 1; }
 .join-row input { text-transform: uppercase; letter-spacing: 0.32em; font-weight: 900; text-align: center; min-width: 0; flex: 1 1 100px; }
 .join-row .btn { flex: 0 0 auto; }
+.server-field { margin-top: 12px; }
+.server-field input { font-size: 13px; padding: 9px 13px; font-weight: 700; }
 .quick-status {
   display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px 10px 16px;
   border-radius: 14px; background: rgba(92, 225, 230, 0.1); border: 1px solid rgba(92, 225, 230, 0.32);

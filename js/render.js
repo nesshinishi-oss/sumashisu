@@ -61,6 +61,24 @@
       this.resize();
       this.cdShow = { n: 0, t: 0 };
       this.time = 0;
+      this.needsRedraw = true;
+      this._lastGame = null;
+      this._lastTime = 0;
+      this._lastOpts = null;
+      const self = this;
+      if (canvas.addEventListener) {
+        canvas.addEventListener('contextlost', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+        });
+        canvas.addEventListener('contextrestored', function () {
+          // コンテキスト復帰時はキャッシュも含めて描き直す
+          self._icons = null;
+          self.needsRedraw = true;
+          if (self._lastGame) {
+            try { self.render(self._lastGame, self._lastTime, self._lastOpts); } catch (e) {}
+          }
+        });
+      }
     }
 
     resize() {
@@ -73,6 +91,7 @@
       const w = Math.round(W * q), h = Math.round(H * q);
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w; this.canvas.height = h;
+        this.needsRedraw = true; // サイズ変更で内容が消えるので描き直しが必要
       }
       this.q = q;
     }
@@ -88,6 +107,9 @@
       opts = opts || {};
       if (!game || !this.ctx) return;
       this.time = time;
+      this._lastGame = game;
+      this._lastTime = time;
+      this._lastOpts = opts;
       const ctx = this.ctx;
       ctx.setTransform(this.q, 0, 0, this.q, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -162,6 +184,7 @@
           ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
         }
       }
+      this.needsRedraw = false;
     }
 
     /* ---------------- ファイター ---------------- */

@@ -286,27 +286,29 @@
   SP.getBg = function () {
     const now = nowMs();
     let needBuild = !SP._bg;
-    if (!needBuild && now - SP._bgCheck > 500) {
+    if (!needBuild && now - SP._bgCheck > 1500) {
       SP._bgCheck = now;
       // 左上は空グラデーションで必ず不透明
       if (!canvasHasPixel(SP._bg, 8, 8)) needBuild = true;
     }
     if (needBuild) {
       SP._bg = buildBg();
+      SP._bgGen = (SP._bgGen || 0) + 1;
       SP._bgCheck = now;
     }
     return SP._bg;
   };
 
-  SP._auroraCv = null;
-  SP._auroraT = -99;
-  SP._auroraCheck = 0;
+  /* 背景（空＋オーロラ）を 1 枚のキャンバスに焼き込み、毎フレームは 1 回の
+   * drawImage で済ませる。オーロラは約 10fps で更新して負荷を抑える。 */
+  SP._bgFrame = null;
+  SP._bgFrameT = -99;
+  SP._bgFrameGen = -1;
+  SP._bgFrameCheck = 0;
+  const AURORA_INTERVAL = 0.1;
 
   function paintAurora(g, t) {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, 640, 360);
     g.save();
-    g.scale(0.5, 0.5);
     g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 3; k++) {
       const baseY = 120 + k * 70;
@@ -325,25 +327,49 @@
     g.restore();
   }
 
+  function updateBgFrame(t) {
+    if (!SP._bgFrame) {
+      SP._bgFrame = document.createElement('canvas');
+      SP._bgFrame.width = 1280; SP._bgFrame.height = 720;
+    }
+    const fg = SP._bgFrame.getContext('2d');
+    if (!fg) return;
+    fg.setTransform(1, 0, 0, 1, 0, 0);
+    fg.globalAlpha = 1;
+    fg.globalCompositeOperation = 'source-over';
+    fg.drawImage(SP.getBg(), 0, 0);
+    paintAurora(fg, t);
+    SP._bgFrameT = t;
+    SP._bgFrameGen = SP._bgGen;
+  }
+
   SP.drawBackground = function (ctx, t) {
-    ctx.drawImage(SP.getBg(), 0, 0);
-    // オーロラは半分の解像度で描いて拡大（大きなグラデーション塗りの負荷を削減）
-    if (typeof document !== 'undefined') {
-      if (!SP._auroraCv) {
-        SP._auroraCv = document.createElement('canvas');
-        SP._auroraCv.width = 640; SP._auroraCv.height = 360;
+    if (typeof document === 'undefined') {
+      ctx.drawImage(SP.getBg(), 0, 0);
+      return;
+    }
+    const now = nowMs();
+    let needFrame = !SP._bgFrame || SP._bgFrameGen !== SP._bgGen || Math.abs(t - SP._bgFrameT) > AURORA_INTERVAL;
+    if (!needFrame && now - SP._bgFrameCheck > 1500) {
+      SP._bgFrameCheck = now;
+      // 左上は空＋オーロラで必ず不透明。破棄されていたら作り直す
+      if (!canvasHasPixel(SP._bgFrame, 8, 8)) needFrame = true;
+    }
+    if (needFrame) {
+      try {
+        updateBgFrame(t);
+      } catch (e) {
+        SP._bg = null; SP._bgCheck = 0; SP._bgFrame = null;
+        updateBgFrame(t);
       }
-      const ag = SP._auroraCv.getContext('2d');
-      if (ag) {
-        if (Math.abs(t - SP._auroraT) > 0.034) {
-          paintAurora(ag, t);
-          SP._auroraT = t;
-        }
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(SP._auroraCv, 0, 0, 1280, 720);
-        ctx.restore();
-      }
+      SP._bgFrameCheck = now;
+    }
+    try {
+      ctx.drawImage(SP._bgFrame, 0, 0);
+    } catch (e) {
+      SP._bgFrame = null;
+      updateBgFrame(t);
+      ctx.drawImage(SP._bgFrame, 0, 0);
     }
     // またたく星（動的）
     for (let i = 0; i < 14; i++) {
@@ -476,15 +502,24 @@
 
   SP._stageCv = null;
   SP._stageKey = '';
+  SP._stageCheck = 0;
 
   SP.drawStage = function (ctx, t) {
     if (typeof document === 'undefined') return;
     const S = SS.NetConst.STAGE;
     const x1 = S.x1, x2 = S.x2, y = S.y;
     const key = x1 + '|' + x2 + '|' + y + '|' + S.thick;
-    if (SP._stageKey !== key || !SP._stageCv) {
+    const now = nowMs();
+    let alive = true;
+    if (SP._stageCv && SP._stageKey === key && now - SP._stageCheck > 1500) {
+      SP._stageCheck = now;
+      // 台の側面（不透明）をサンプリングして破棄を検出
+      alive = canvasHasPixel(SP._stageCv, Math.round((x1 + x2) / 2), Math.round(y + S.thick * 0.5));
+    }
+    if (SP._stageKey !== key || !SP._stageCv || !alive) {
       SP._stageCv = buildStageCanvas(S);
       SP._stageKey = key;
+      SP._stageCheck = now;
     }
     if (SP._stageCv) ctx.drawImage(SP._stageCv, 0, 0);
 
