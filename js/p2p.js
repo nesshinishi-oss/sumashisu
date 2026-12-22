@@ -66,7 +66,9 @@
       peer.__ssClosing = true;
       peer.destroy();
     } catch (e) {}
-  }  function userError(message, code) {
+  }
+
+  function userError(message, code) {
     const err = new Error(message);
     err.userMessage = message;
     if (code) err.code = code;
@@ -85,10 +87,10 @@
       return userError('ルームコードが重複しました。もう一度お試しください。', 'unavailable_id');
     }
     if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed' || type === 'ssl-unavailable') {
-      return userError('P2Pの待ち合わせサーバーに接続できませんでした。インターネット接続を確認するか、接続先サーバー欄に server.py / wss:// を指定してください。', 'signal_failed');
+      return userError('待ち合わせサーバーに接続できませんでした。インターネットに接続しているか、同じWi-Fiにつないでいるか確認してください。', 'signal_failed');
     }
     if (type === 'webrtc') {
-      return userError('P2Pの通信を確立できませんでした。同じWi-Fi内でもルーターの設定によっては接続できないことがあります。接続先サーバー欄に server.py / wss:// を指定してください。', 'webrtc_failed');
+      return userError('相手と通信できませんでした。同じWi-Fiにつないでいるか、ルーターの端末間通信（AP分離）が許可されているか確認してください。', 'webrtc_failed');
     }
     if (forJoin) {
       return userError('ルームに接続できませんでした。ルームコードと通信環境を確認してください。', 'connect_failed');

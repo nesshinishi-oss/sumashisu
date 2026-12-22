@@ -176,50 +176,9 @@
     else { pill.classList.add('offline'); pill.textContent = 'オフライン'; }
   }
 
-  function isHttpsPage() {
-    try { return !!(root.location && root.location.protocol === 'https:'); } catch (e) { return false; }
-  }
-
-  function isLanServerUrl(raw) {
-    try {
-      const host = new URL(raw, root.location.href).hostname.toLowerCase();
-      if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') return true;
-      if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
-      const m = /^172\.(\d+)\./.exec(host);
-      if (m) { const n = parseInt(m[1], 10); if (n >= 16 && n <= 31) return true; }
-      if (/\.local$/.test(host)) return true;
-    } catch (e) {}
-    return false;
-  }
-
-  /* HTTPS（GitHub Pages 等）のページからは、ブラウザの混合コンテンツ制限により
-   * 同じWi-Fi内の server.py（ws://）へ直接接続できない。原因が伝わる文言にする。 */
+  /* 同じWi-Fi内のブラウザ同士（P2P）で対戦する。接続できないときの案内。 */
   function connectFailureMessage() {
-    const override = state.net && state.net.getServerUrl ? state.net.getServerUrl() : '';
-    if (!override) {
-      return 'P2Pで接続できませんでした。相手も同じページを開いているか確認してください。うまくつながらない場合は、接続先サーバー欄に server.py / wss:// を指定してください。';
-    }
-    if (isHttpsPage()) {
-      if (/^ws:\/\//i.test(override)) {
-        return 'サーバーに接続できませんでした。HTTPSのページからは ws:// に接続できないため、http://localhost:8000/ か http://（サーバーPCのIP）:8000/ を開くか、接続先サーバー欄に wss://…/ws を指定してください。';
-      }
-      if (isLanServerUrl(override)) {
-        return 'サーバーに接続できませんでした。server.py は通常 ws:// です。HTTPSのページから同じWi-Fi内のPCへは直接接続できないため、http://localhost:8000/ か http://（サーバーPCのIP）:8000/ を開いてください。';
-      }
-      return 'サーバーに接続できませんでした。接続先サーバー欄の wss:// URL と、サーバーが起動しているか確認してください。';
-    }
-    return 'サーバーに接続できませんでした。接続先サーバー欄を確認するか、python server.py を起動してください。';
-  }
-
-  function setupHttpsNote() {
-    const note = $('online-https-note');
-    if (!note || !isHttpsPage()) return;
-    let host = '';
-    try { host = root.location.hostname; } catch (e) {}
-    if (host === 'localhost' || host === '127.0.0.1') return;
-    note.textContent = '※このページはHTTPS（GitHub Pages）です。接続先サーバー欄が空欄なら、サーバー不要のP2P（ブラウザ同士）で対戦できます。ホストもゲストも同じページを開いてください。server.py を使う場合だけ、上の欄に wss://…/ws を指定します（HTTPSのページから ws:// には接続できません）。';
-    note.classList.remove('hidden');
-    note.hidden = false;
+    return '接続できませんでした。相手も同じWi-Fiにつないで同じページを開いているか確認してください。別のWi-Fiやモバイル回線からは接続できません。';
   }
 
   function onlineActionError(err) {
@@ -268,7 +227,7 @@
 
   function onNetClose() {
     updateNetPill('offline');
-    SS.UI.toast('サーバーとの接続が切れました。', 'error');
+    SS.UI.toast('通信が切れました。同じWi-Fiにつないでいるか確認してください。', 'error');
     if (state.mode === 'online' && state.screen === 'battle' && state.game) {
       forfeitWin('通信が切断されました（不戦勝）');
     } else if (state.screen === 'online' || state.screen === 'result' || state.online.queued) {
@@ -502,7 +461,7 @@
   function hostStartMatch() {
     const o = state.online;
     if (!o.peer) { SS.UI.toast('対戦相手の参加を待っています。', 'info'); SS.Audio.sfx('error'); return; }
-    if (!state.net.isOpen()) { SS.UI.toast('サーバーに接続されていません。', 'error'); return; }
+    if (!state.net.isOpen()) { SS.UI.toast('相手と接続されていません。', 'error'); return; }
     const players = [
       { charId: o.you.charId, name: o.you.name || state.playerName, isCPU: false },
       { charId: o.peer.charId, name: o.peer.name || 'ゲスト', isCPU: false }
@@ -683,17 +642,6 @@
       });
       roomInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); doJoinRoom(); }
-      });
-    }
-    // 接続先サーバー（空欄ならサーバー不要のP2P。server.py や WSS を使うときだけ指定する）
-    const serverInput = $('input-server');
-    if (serverInput) {
-      try { serverInput.value = root.localStorage.getItem('ss_ws_server') || ''; } catch (e) {}
-      const applyServer = function () { state.net.setServer(serverInput.value); };
-      serverInput.addEventListener('change', applyServer);
-      serverInput.addEventListener('blur', applyServer);
-      serverInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); applyServer(); serverInput.blur(); }
       });
     }
 
@@ -1187,7 +1135,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221c');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222a');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
@@ -1215,7 +1163,6 @@
     } catch (e) {}
 
     bindEvents();
-    setupHttpsNote();
     if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews($('screen-home'));
     go('home');
     updateNetPill('offline');
