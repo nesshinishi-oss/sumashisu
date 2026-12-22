@@ -268,13 +268,14 @@
         return '<div class="slot-empty"><span class="spinner big"></span><div><b>対戦相手を待っています…</b><small>ルームコードを相手に伝えてください</small></div></div>';
       }
       const c = SS.CHAR_BY_ID[info.charId] || SS.CHARACTERS[0];
-      const readyBadge = role === 'host'
-        ? '<span class="ready-badge host">ホスト</span>'
-        : (info.ready ? '<span class="ready-badge ready">準備OK！</span>' : '<span class="ready-badge wait">準備中…</span>');
+      const roleBadge = role === 'host' ? '<span class="ready-badge host">ホスト</span>' : '';
+      const readyBadge = info.ready
+        ? '<span class="ready-badge ready">準備OK！</span>'
+        : '<span class="ready-badge wait">準備中…</span>';
       return '<div class="slot-inner" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '">' +
         '<div class="slot-art">' + spriteCanvas(info.charId, { cycle: HERO_CYCLES[info.charId] ? HERO_CYCLES[info.charId].slice(0, 2).join(',') : null, baseY: 0.88, facing: isYou ? 'right' : 'left' }) + '</div>' +
         '<div class="slot-meta">' +
-          '<div class="slot-tags"><span class="slot-role">' + (isYou ? 'あなた' : 'あいて') + '</span>' + readyBadge + '</div>' +
+          '<div class="slot-tags"><span class="slot-role">' + (isYou ? 'あなた' : 'あいて') + '</span>' + roleBadge + readyBadge + '</div>' +
           '<div class="slot-name">' + esc(info.name || 'プレイヤー') + '</div>' +
           '<div class="slot-char"><b>' + esc(c.name) + '</b><span>' + esc(c.title) + '</span></div>' +
         '</div></div>';
@@ -284,7 +285,7 @@
     const peerEl = document.getElementById('slot-peer');
     if (youEl) youEl.innerHTML = slotHtml(o.you, true, o.role);
     if (peerEl) {
-      peerEl.innerHTML = slotHtml(o.peer, false, 'guest');
+      peerEl.innerHTML = slotHtml(o.peer, false, o.role === 'host' ? 'guest' : 'host');
       peerEl.classList.toggle('empty', !o.peer);
       peerEl.classList.toggle('is-ready', !!(o.peer && o.peer.ready));
     }
@@ -292,13 +293,20 @@
     const statusEl = document.getElementById('lobby-status');
     if (statusEl) {
       let txt, cls = '';
-      if (!o.peer) { txt = '相手の参加を待っています… ルームコード「' + (o.room || '----') + '」を伝えてください。'; }
-      else if (o.role === 'host') {
-        if (o.peer.ready) { txt = '相手の準備ができました！「対戦開始！」を押そう。'; cls = 'ok'; }
-        else { txt = '相手がキャラクターを選んでいます… 準備完了の合図を待っています。'; }
+      const youReady = !!(o.you && o.you.ready);
+      const peerReady = !!(o.peer && o.peer.ready);
+      if (!o.peer) {
+        txt = '相手の参加を待っています… ルームコード「' + (o.room || '----') + '」を伝えてください。';
+        if (o.role === 'host' && youReady) txt = 'あなたは準備OKです。相手の参加を待っています…';
+      } else if (o.role === 'host') {
+        if (youReady && peerReady) { txt = 'おたがいに準備OK！「対戦開始！」を押そう。'; cls = 'ok'; }
+        else if (peerReady) { txt = '相手は準備OKです！あなたも「準備OK」を押そう。'; }
+        else if (youReady) { txt = 'あなたは準備OKです。相手が「準備OK」を押すのを待っています…'; }
+        else { txt = 'おたがいに「準備OK」を押すと対戦を開始できます。'; }
       } else {
-        if (o.you.ready) { txt = '準備完了！ホストが「対戦開始！」を押すのを待っています…'; cls = 'ok'; }
-        else { txt = 'キャラクターを選んで「準備完了」を押そう。'; }
+        if (youReady && peerReady) { txt = 'おたがいに準備OK！ホストが「対戦開始！」を押すのを待っています…'; cls = 'ok'; }
+        else if (youReady) { txt = '準備OK！相手（ホスト）も「準備OK」を押すのを待っています…'; }
+        else { txt = 'キャラクターを選んで「準備OK」を押そう。'; }
       }
       statusEl.textContent = txt;
       statusEl.className = 'lobby-status ' + cls;
@@ -306,17 +314,18 @@
 
     const readyBtn = document.getElementById('btn-lobby-ready');
     if (readyBtn) {
-      const isGuest = o.role === 'guest';
-      readyBtn.classList.toggle('hidden', !isGuest);
-      readyBtn.textContent = (o.you && o.you.ready) ? '準備をとりけす' : '準備完了にする';
-      readyBtn.classList.toggle('primary', !!(o.you && o.you.ready));
-      readyBtn.classList.toggle('secondary', !(o.you && o.you.ready));
+      const youReady = !!(o.you && o.you.ready);
+      readyBtn.classList.remove('hidden');
+      readyBtn.textContent = youReady ? '準備をとりけす' : '準備OKにする';
+      readyBtn.classList.toggle('primary', youReady);
+      readyBtn.classList.toggle('secondary', !youReady);
     }
     const startBtn = document.getElementById('btn-lobby-start');
     if (startBtn) {
       const isHost = o.role === 'host';
+      const bothReady = !!(o.you && o.you.ready && o.peer && o.peer.ready);
       startBtn.classList.toggle('hidden', !isHost);
-      startBtn.disabled = !o.peer || o.busy;
+      startBtn.disabled = !o.peer || o.busy || !bothReady;
     }
 
     const grid = document.getElementById('lobby-char-grid');

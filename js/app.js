@@ -196,7 +196,13 @@
     ['btn-create-room', 'btn-quick', 'btn-join-room'].forEach(function (id) {
       const el = $(id); if (el) el.disabled = b;
     });
-    const r = $('btn-lobby-start'); if (r) r.disabled = b || !state.online.peer;
+    const r = $('btn-lobby-start');
+    if (r) r.disabled = b || !onlineBothReady();
+  }
+
+  function onlineBothReady() {
+    const o = state.online;
+    return !!(o.peer && o.you && o.you.ready && o.peer.ready);
   }
 
   function showQueued(show) {
@@ -319,6 +325,10 @@
         break;
       case 'start':
         if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; }
+        if (msg.players) {
+          o.you.ready = false;
+          if (o.peer) o.peer.ready = false;
+        }
         beginOnlineMatch(msg.players, msg.seed || 0, 1);
         break;
       case 'in':
@@ -340,7 +350,7 @@
           if (state.online.role === 'host') {
             // ゲストの再戦希望でホストが即座に開始（どちらが押しても再戦できる）
             SS.Audio.sfx('go');
-            hostStartMatch();
+            hostStartMatch({ skipReadyCheck: true });
             break;
           }
           state.result.rematchWanted = true;
@@ -458,16 +468,24 @@
     const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.add('hidden');
   }
 
-  function hostStartMatch() {
+  function hostStartMatch(startOpts) {
+    startOpts = startOpts || {};
     const o = state.online;
     if (!o.peer) { SS.UI.toast('対戦相手の参加を待っています。', 'info'); SS.Audio.sfx('error'); return; }
     if (!state.net.isOpen()) { SS.UI.toast('相手と接続されていません。', 'error'); return; }
+    if (!startOpts.skipReadyCheck && !onlineBothReady()) {
+      SS.UI.toast('おたがいに「準備OK」を押すまで対戦を開始できません。', 'info');
+      SS.Audio.sfx('error');
+      return;
+    }
     const players = [
       { charId: o.you.charId, name: o.you.name || state.playerName, isCPU: false },
       { charId: o.peer.charId, name: o.peer.name || 'ゲスト', isCPU: false }
     ];
     const payload = { type: 'start', seed: randomSeed(), players: players, rematch: state.rematchCount++ };
     if (!state.net.send(payload)) { SS.UI.toast('送信に失敗しました。接続を確認してください。', 'error'); return; }
+    o.you.ready = false;
+    o.peer.ready = false;
     SS.Audio.sfx('go');
     beginOnlineMatch(players, payload.seed, 0);
   }
@@ -741,7 +759,7 @@
     });
     on('btn-lobby-ready', 'click', function () {
       const o = state.online;
-      if (!o.room) return;
+      if (!o.room || !o.you) return;
       o.you.ready = !o.you.ready;
       state.net.send({ type: 'lobby', ready: o.you.ready, charId: o.you.charId });
       SS.Audio.sfx(o.you.ready ? 'select' : 'back');
@@ -890,7 +908,7 @@
       const o = state.online;
       if (r.noPeer || !o.room) { SS.UI.toast('相手が退出したため再戦できません。', 'error'); SS.Audio.sfx('error'); return; }
       if (o.role === 'host') {
-        hostStartMatch();
+        hostStartMatch({ skipReadyCheck: true });
       } else {
         if (!state.net.send({ type: 'rematchReq' })) { SS.UI.toast('送信できませんでした。', 'error'); return; }
         r.rematchWaiting = true;
@@ -1135,7 +1153,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222a');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222b');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

@@ -483,7 +483,7 @@
       if (t === 'lobby') {
         if ('name' in obj) host.me.name = cleanName(obj.name);
         if ('charId' in obj) host.me.charId = cleanChar(obj.charId);
-        if ('ready' in obj) host.me.ready = false;
+        if ('ready' in obj) host.me.ready = !!obj.ready;
         const hi = this._info(host.me, 'host');
         if (host.conn && host.conn.open) this._sendConn(host.conn, { type: 'lobby', peer: hi });
         this._message({ type: 'lobbyAck', you: hi });
@@ -494,8 +494,11 @@
         for (const k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) payload[k] = obj[k];
         payload.type = 'start';
         payload.room = host.code;
-        if (host.conn && host.conn.open) return this._sendConn(host.conn, payload);
-        return false;
+        if (!(host.conn && host.conn.open)) return false;
+        // 対戦開始後は準備OKをリセットしておく（再びロビーに戻ったとき用）
+        host.me.ready = false;
+        if (host.peer) host.peer.ready = false;
+        return this._sendConn(host.conn, payload);
       }
       if (t === 'snap') {
         if (host.conn && host.conn.open) return this._sendConn(host.conn, obj);

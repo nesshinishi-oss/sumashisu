@@ -112,6 +112,7 @@
       this.overAt = 0;
       this.onEvent = opts.onEvent || null;
       this.lastSnapshotAt = 0;
+      this._lastSnapshotFxAt = 0;
     }
 
     makeFighter(cfg, i) {
@@ -1265,6 +1266,8 @@
           const col = ev.armored ? '#ffe36e' : (SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffffff');
           this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored);
         } else if (ev.type === 'ko') {
+          this.flash = Math.max(this.flash, 0.55);
+          this.shake = Math.max(this.shake, 20);
           const col = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.main : '#ff5c8a';
           this.vfx.push({ type: 'ko', x: ev.x, y: ev.y, side: ev.side, color: col, t: 0, dur: 0.95 });
           for (let k = 0; k < 26; k++) {
@@ -1405,6 +1408,16 @@
 
     applySnapshot(s) {
       const prevPhase = this.phase;
+      // ゲストは step() を回さないので、ここでエフェクト・画面揺れ・フラッシュを進める。
+      // これを行わないと vfx / particles / shake / flash が残り続けてしまう。
+      const nowMs = Date.now();
+      let fxDt = TICK;
+      if (this._lastSnapshotFxAt) {
+        const elapsed = (nowMs - this._lastSnapshotFxAt) / 1000;
+        fxDt = elapsed > 0 ? Math.min(0.25, elapsed) : TICK;
+      }
+      this._lastSnapshotFxAt = nowMs;
+      this.updateFx(fxDt);
       this.phase = s.ph;
       this.countdown = s.cd;
       this.winner = s.w;
