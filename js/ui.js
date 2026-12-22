@@ -390,24 +390,23 @@
       let note = '';
       if (r.online) {
         if (r.note) note = r.note;
-        else if (r.rematchWaiting) note = '再戦のリクエストを送りました。ホストが開始するのを待っています…';
-        else if (r.rematchWanted) note = '相手が再戦を希望しています！「もういちど対戦」を押そう。';
-        else note = '「もういちど対戦」を押すと、同じメンバーで再戦できます。';
+        else note = '「キャラクターをえらんで再戦」を押すとロビーにもどり、キャラクターを変えて再戦できます。';
       } else if (r.note) note = r.note;
       noteEl.textContent = note;
       noteEl.classList.toggle('hidden', !note);
-      noteEl.classList.toggle('highlight', !!(r.rematchWanted || r.rematchWaiting));
+      noteEl.classList.toggle('highlight', false);
     }
     const rematchBtn = document.getElementById('btn-rematch');
     if (rematchBtn) {
-      rematchBtn.disabled = !!(r.online && (r.rematchWaiting || r.noPeer));
-      rematchBtn.textContent = r.online ? (r.rematchWaiting ? '相手の開始を待っています…' : 'もういちど対戦') : 'もういちど対戦';
+      rematchBtn.disabled = !!(r.online && r.noPeer);
+      rematchBtn.textContent = r.online ? 'キャラクターをえらんで再戦' : 'もういちど対戦';
       rematchBtn.classList.toggle('hidden', !!r.noPeer && r.online);
     }
     const changeBtn = document.getElementById('btn-change-char');
     if (changeBtn) {
-      changeBtn.textContent = r.online ? 'ロビーにもどる' : 'キャラクターを変える';
-      changeBtn.disabled = !!(r.online && (r.noPeer || r.rematchWaiting));
+      changeBtn.textContent = 'キャラクターを変える';
+      changeBtn.disabled = false;
+      changeBtn.classList.toggle('hidden', !!r.online);
     }
   };
 

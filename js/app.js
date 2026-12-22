@@ -31,6 +31,7 @@
     dealt: [0, 0],
     online: { connected: false, role: null, room: null, you: { name: '', charId: 'akane', ready: false }, peer: null, queued: false, busy: false },
     guestInput: null,
+    guestPress: { jumpP: false, jP: false, kP: false, lP: false },
     result: null,
     resultTimer: null,
     resultShown: false,
@@ -338,6 +339,14 @@
             left: !!d.l, right: !!d.r, jump: !!d.j, jumpP: !!d.jp, down: !!d.dn,
             j: !!d.a, jP: !!d.ap, k: !!d.b, kP: !!d.bp, l: !!d.c, lP: !!d.cp
           };
+          // 押した瞬間の入力は次ティックまで保持する。
+          // 連続で 'in' が届くと最新の入力で上書きされ、ジャンプ・攻撃・復帰技が
+          // 落ちてしまうため、押下フラグをホストのティックで消費するまでラッチする。
+          const gp = state.guestPress || (state.guestPress = { jumpP: false, jP: false, kP: false, lP: false });
+          if (d.jp) gp.jumpP = true;
+          if (d.ap) gp.jP = true;
+          if (d.bp) gp.kP = true;
+          if (d.cp) gp.lP = true;
         }
         break;
       case 'snap':
@@ -347,16 +356,8 @@
         break;
       case 'rematchReq':
         if (state.result && state.result.online) {
-          if (state.online.role === 'host') {
-            // ゲストの再戦希望でホストが即座に開始（どちらが押しても再戦できる）
-            SS.Audio.sfx('go');
-            hostStartMatch({ skipReadyCheck: true });
-            break;
-          }
-          state.result.rematchWanted = true;
-          SS.Audio.sfx('peerJoin');
-          SS.UI.renderResult(state);
-          SS.UI.toast('相手が再戦を希望しています！', 'info');
+          // 相手が再戦を希望: ロビーへ戻ってキャラクターを選び直せるようにする
+          enterRematchLobby();
         }
         break;
       case 'peerLeft':
@@ -378,6 +379,7 @@
     state.paused = false;
     state.dealt = [0, 0];
     state.guestInput = null;
+    state.guestPress = { jumpP: false, jP: false, kP: false, lP: false };
     const po = $('pause-overlay'); if (po) po.classList.add('hidden');
     if (state.input) { state.input.clear(); }
     acc = 0;
@@ -458,6 +460,7 @@
       };
     });
     state.guestInput = Object.assign({}, EMPTY_INPUT);
+    state.guestPress = { jumpP: false, jP: false, kP: false, lP: false };
     state.game = new SS.Game({ mode: pov === 0 ? 'online-host' : 'online-guest', players: fixed, countdown: 3.2, onEvent: handleGameEvent });
     state.game.onEvent = handleGameEvent;
     go('battle');
@@ -468,12 +471,11 @@
     const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.add('hidden');
   }
 
-  function hostStartMatch(startOpts) {
-    startOpts = startOpts || {};
+  function hostStartMatch() {
     const o = state.online;
     if (!o.peer) { SS.UI.toast('対戦相手の参加を待っています。', 'info'); SS.Audio.sfx('error'); return; }
     if (!state.net.isOpen()) { SS.UI.toast('相手と接続されていません。', 'error'); return; }
-    if (!startOpts.skipReadyCheck && !onlineBothReady()) {
+    if (!onlineBothReady()) {
       SS.UI.toast('おたがいに「準備OK」を押すまで対戦を開始できません。', 'info');
       SS.Audio.sfx('error');
       return;
@@ -570,7 +572,15 @@
   function tickHost() {
     const g = state.game;
     const a = state.input.getState();
-    const b = state.guestInput || EMPTY_INPUT;
+    const b = Object.assign({}, state.guestInput || EMPTY_INPUT);
+    const gp = state.guestPress;
+    if (gp) {
+      if (gp.jumpP) { b.jumpP = true; b.jump = true; }
+      if (gp.jP) b.jP = true;
+      if (gp.kP) b.kP = true;
+      if (gp.lP) b.lP = true;
+      gp.jumpP = false; gp.jP = false; gp.kP = false; gp.lP = false;
+    }
     const ev = g.step([a, b]);
     g.handleEvents(ev);
     const snap = g.snapshot();
@@ -901,20 +911,49 @@
     if (state.online.room === null && !fromBattle) SS.UI.toast('ロビーを退出しました。', 'info');
   }
 
+  // オンライン対戦後、ロビーへ戻ってキャラクターを選び直せるようにする
+  function enterRematchLobby() {
+    const o = state.online;
+    if (!o.room || !o.peer || !state.net.isOpen()) {
+      SS.UI.toast('相手が退出したためロビーにもどれません。', 'error');
+      SS.Audio.sfx('error');
+      return false;
+    }
+    o.you.ready = false;
+    o.peer.ready = false;
+    if (state.resultTimer) { clearTimeout(state.resultTimer); state.resultTimer = null; }
+    state.result = null; state.resultShown = false;
+    state.paused = false;
+    const po = $('pause-overlay'); if (po) po.classList.add('hidden');
+    // 準備状態をリセットし、最新のキャラクター情報を相手と共有する
+    state.net.send({ type: 'lobby', ready: false, charId: o.you.charId });
+    go('online');
+    SS.UI.renderOnline(state);
+    return true;
+  }
+
+  function requestRematchLobby() {
+    const r = state.result;
+    if (!r) return;
+    const o = state.online;
+    if (r.noPeer || !o.room || !o.peer) {
+      SS.UI.toast('相手が退出したため再戦できません。', 'error');
+      SS.Audio.sfx('error');
+      return;
+    }
+    if (!state.net.send({ type: 'rematchReq' })) {
+      SS.UI.toast('送信できませんでした。', 'error');
+      SS.Audio.sfx('error');
+      return;
+    }
+    if (enterRematchLobby()) SS.Audio.sfx('select');
+  }
+
   function onRematch() {
     const r = state.result;
     if (!r) return;
     if (r.online) {
-      const o = state.online;
-      if (r.noPeer || !o.room) { SS.UI.toast('相手が退出したため再戦できません。', 'error'); SS.Audio.sfx('error'); return; }
-      if (o.role === 'host') {
-        hostStartMatch({ skipReadyCheck: true });
-      } else {
-        if (!state.net.send({ type: 'rematchReq' })) { SS.UI.toast('送信できませんでした。', 'error'); return; }
-        r.rematchWaiting = true;
-        SS.Audio.sfx('click');
-        SS.UI.renderResult(state);
-      }
+      requestRematchLobby();
     } else {
       SS.Audio.sfx('go');
       startCpuMatch(null, { fresh: true });
@@ -923,20 +962,15 @@
 
   function onChangeChar() {
     const r = state.result;
-    SS.Audio.sfx('click');
     if (state.mode === 'online') {
-      const o = state.online;
-      if (!r || r.noPeer || !o.room || !o.peer) {
+      if (!r || r.noPeer || !state.online.room || !state.online.peer) {
         SS.UI.toast('相手が退出したためロビーにもどれません。', 'info');
         leaveLobby(true);
         return;
       }
-      o.you.ready = false;
-      state.net.send({ type: 'lobby', ready: false, charId: o.you.charId });
-      state.result = null; state.resultShown = false;
-      go('online');
-      SS.UI.renderOnline(state);
+      requestRematchLobby();
     } else {
+      SS.Audio.sfx('click');
       state.result = null; state.resultShown = false;
       go('select');
     }
@@ -1000,6 +1034,10 @@
   function drawFrame(now) {
     const t = now / 1000;
     if (state.screen === 'battle' && state.game) {
+      // ゲスト側はスナップショット間を補間して滑らかに描画する
+      if (state.mode === 'online' && state.online.role === 'guest' && state.game.updateGuestVisual) {
+        state.game.updateGuestVisual(now);
+      }
       state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
       updateBattleNet(now);
       return;
@@ -1153,7 +1191,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222b');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222d');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

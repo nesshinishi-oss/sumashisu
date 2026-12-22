@@ -113,6 +113,7 @@
       this.onEvent = opts.onEvent || null;
       this.lastSnapshotAt = 0;
       this._lastSnapshotFxAt = 0;
+      this._lastSmoothAt = 0;
     }
 
     makeFighter(cfg, i) {
@@ -1429,9 +1430,19 @@
 
       for (let i = 0; i < s.fs.length && i < this.fighters.length; i++) {
         const f = this.fighters[i], d = s.fs[i];
-        f.x = d.x; f.y = d.y; f.vx = d.vx; f.vy = d.vy;
+        const becameDead = (d.st === 'dead');
+        // 位置は目標値として保存し、描画時に補間する（スナップショットの到着ゆらぎ対策）。
+        // 初回・死亡/復活・大きなワープ時だけ即座に合わせる。
+        const snapPos = !f._hasSnap || f.dead !== becameDead || f._tx == null ||
+          Math.abs(d.x - f._tx) > 220 || Math.abs(d.y - f._ty) > 220;
+        if (snapPos) { f.x = d.x; f.y = d.y; }
+        f._tx = d.x; f._ty = d.y; f._hasSnap = true;
+        f.vx = d.vx; f.vy = d.vy;
         f.facing = d.fc; f.grounded = !!d.gr;
-        f.state = d.st; f.stateT = d.stt;
+        const snapAnim = f.state !== d.st || f._tstt == null || d.stt < f._tstt - 0.001 || Math.abs(d.stt - f._tstt) > 0.12;
+        f.state = d.st;
+        if (snapAnim) f.stateT = d.stt;
+        f._tstt = d.stt;
         if (f.moveKey !== d.mk) {
           f.moveKey = d.mk;
           f.move = d.mk && f.char.moves[d.mk] ? f.char.moves[d.mk] : null;
@@ -1459,11 +1470,21 @@
         f.animTime += TICK;
       }
       // 飛び道具の同期
+      const prevProj = {};
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const old = this.projectiles[i];
+        if (old && old.id != null) prevProj[old.id] = old;
+      }
       const arr = [];
       for (let i = 0; i < s.ps.length; i++) {
         const d = s.ps[i];
+        const old = prevProj[d.id];
+        const snapP = !old || old._tx == null ||
+          Math.abs(d.x - old._tx) > 220 || Math.abs(d.y - old._ty) > 220;
         arr.push({
-          id: d.id, owner: d.o, charId: d.c, kind: d.k, x: d.x, y: d.y,
+          id: d.id, owner: d.o, charId: d.c, kind: d.k,
+          x: snapP ? d.x : old.x, y: snapP ? d.y : old.y,
+          _tx: d.x, _ty: d.y,
           vx: d.vx, vy: d.vy, w: d.w, h: d.h, t: d.t, dirSign: d.ds,
           reversed: !!d.rv, phase: d.ph, life: d.lf, dead: false,
           gs: d.gs || 1, bl: d.bl || 0, fr: d.fr || 0,
@@ -1472,6 +1493,42 @@
       }
       this.projectiles = arr;
       this.handleEvents(this.events);
+    }
+
+    // ゲスト側の描画をスナップショット間で補間してカクつきを抑える
+    updateGuestVisual(nowMs) {
+      if (!this._lastSmoothAt) { this._lastSmoothAt = nowMs; return; }
+      let dt = (nowMs - this._lastSmoothAt) / 1000;
+      this._lastSmoothAt = nowMs;
+      if (!(dt > 0)) return;
+      if (dt > 0.05) dt = 0.05;
+      const k = 1 - Math.exp(-42 * dt);
+      for (let i = 0; i < this.fighters.length; i++) {
+        const f = this.fighters[i];
+        if (f._tx != null) {
+          const dx = f._tx - f.x, dy = f._ty - f.y;
+          if (Math.abs(dx) > 260 || Math.abs(dy) > 260) { f.x = f._tx; f.y = f._ty; }
+          else {
+            f.x = Math.abs(dx) < 0.05 ? f._tx : f.x + dx * k;
+            f.y = Math.abs(dy) < 0.05 ? f._ty : f.y + dy * k;
+          }
+        }
+        if (f._tstt != null) {
+          const da = f._tstt - f.stateT;
+          if (da > 0.12 || da < -0.05) f.stateT = f._tstt;
+          else f.stateT += da * k;
+        }
+      }
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const p = this.projectiles[i];
+        if (p._tx == null) continue;
+        const dx = p._tx - p.x, dy = p._ty - p.y;
+        if (Math.abs(dx) > 220 || Math.abs(dy) > 220) { p.x = p._tx; p.y = p._ty; }
+        else {
+          p.x = Math.abs(dx) < 0.05 ? p._tx : p.x + dx * k;
+          p.y = Math.abs(dy) < 0.05 ? p._ty : p.y + dy * k;
+        }
+      }
     }
 
     // 勝者情報
