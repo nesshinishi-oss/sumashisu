@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261221b">
+  <link rel="stylesheet" href="css/style.css?v=20261221c">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -102,15 +102,15 @@
                 <input id="input-room" maxlength="4" placeholder="コード" autocomplete="off" spellcheck="false" aria-label="ルームコード">
                 <button id="btn-join-room" class="btn ghost">コードで参加</button>
               </div>
-              <label class="field server-field"><span>接続先サーバー（任意）</span>
-                <input id="input-server" maxlength="120" placeholder="自動（このPC / localhost:8000）または wss://…" autocomplete="off" spellcheck="false">
+              <label class="field server-field"><span>接続先サーバー（任意・空欄はブラウザP2P）</span>
+                <input id="input-server" maxlength="120" placeholder="空欄=サーバー不要のP2P / 例: wss://example.com/ws" autocomplete="off" spellcheck="false">
               </label>
               <p id="online-https-note" class="online-note warn hidden"></p>
               <div id="quick-status" class="quick-status hidden">
                 <span class="spinner"></span><span id="quick-status-text">相手を探しています…</span>
                 <button id="btn-cancel-quick" class="btn tiny">やめる</button>
               </div>
-              <p class="online-note">同じサーバーに接続した2人で対戦します。ルームコードは4文字です。</p>
+              <p class="online-note">空欄ならサーバー不要のP2P（ブラウザ同士）で対戦します。server.py や WSS サーバーを使うときだけ接続先を入力してください。</p>
             </article>
           </div>
 
@@ -297,22 +297,24 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261221b"></script>
-  <script src="js/characters2.js?v=20261221b"></script>
-  <script src="js/game.js?v=20261221b"></script>
-  <script src="js/ai.js?v=20261221b"></script>
-  <script src="js/input.js?v=20261221b"></script>
-  <script src="js/audio.js?v=20261221b"></script>
-  <script src="js/sprites.js?v=20261221b"></script>
-  <script src="js/sprites2.js?v=20261221b"></script>
-  <script src="js/sprites3.js?v=20261221b"></script>
-  <script src="js/sprites4.js?v=20261221b"></script>
-  <script src="js/sprites5.js?v=20261221b"></script>
-  <script src="js/sprites6.js?v=20261221b"></script>
-  <script src="js/sprites7.js?v=20261221b"></script>
-  <script src="js/render.js?v=20261221b"></script>
-  <script src="js/net.js?v=20261221b"></script>
-  <script src="js/ui.js?v=20261221b"></script>
-  <script src="js/app.js?v=20261221b"></script>
+  <script src="js/characters.js?v=20261221c"></script>
+  <script src="js/characters2.js?v=20261221c"></script>
+  <script src="js/game.js?v=20261221c"></script>
+  <script src="js/ai.js?v=20261221c"></script>
+  <script src="js/input.js?v=20261221c"></script>
+  <script src="js/audio.js?v=20261221c"></script>
+  <script src="js/sprites.js?v=20261221c"></script>
+  <script src="js/sprites2.js?v=20261221c"></script>
+  <script src="js/sprites3.js?v=20261221c"></script>
+  <script src="js/sprites4.js?v=20261221c"></script>
+  <script src="js/sprites5.js?v=20261221c"></script>
+  <script src="js/sprites6.js?v=20261221c"></script>
+  <script src="js/sprites7.js?v=20261221c"></script>
+  <script src="js/render.js?v=20261221c"></script>
+  <script src="js/vendor/peerjs.min.js?v=20261221c"></script>
+  <script src="js/net.js?v=20261221c"></script>
+  <script src="js/p2p.js?v=20261221c"></script>
+  <script src="js/ui.js?v=20261221c"></script>
+  <script src="js/app.js?v=20261221c"></script>
 </body>
 </html>

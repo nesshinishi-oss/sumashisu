@@ -42,6 +42,8 @@
       this._connectToken = 0;
       this._abortConnect = null;
       this._serverOverride = '';
+      this._p2p = null;
+      this._mode = 'ws';
       this._loadServerOverride();
     }
 
@@ -75,6 +77,122 @@
     }
 
     getServerUrl() { return this._serverOverride || ''; }
+
+    /* 接続先サーバーの指定がなければ、サーバー不要のブラウザP2Pを使う */
+    isP2P() { return !this._serverOverride; }
+
+    _ensureP2P() {
+      if (!this._p2p) {
+        const self = this;
+        this._p2p = new SS.P2PTransport({
+          onState: function (s) {
+            self.state = s;
+            if (self.handlers.onState) self.handlers.onState(s);
+          },
+          onMessage: function (msg) {
+            if (self.handlers.onMessage) self.handlers.onMessage(msg);
+          },
+          onRtt: function (rtt) {
+            self.rtt = rtt;
+            if (self.handlers.onRtt) self.handlers.onRtt(rtt);
+          },
+          onUrl: function (u) { self.url = u; }
+        });
+      }
+      return this._p2p;
+    }
+
+    _abortWS() {
+      this._connectToken++;
+      this._stopPing();
+      if (this._abortConnect) {
+        const abort = this._abortConnect;
+        this._abortConnect = null;
+        try { abort('closed'); } catch (e) {}
+      }
+      this._connectPromise = null;
+      if (this.ws) {
+        const ws = this.ws;
+        this.ws = null;
+        try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; } catch (e) {}
+        try { ws.close(); } catch (e) {}
+      }
+    }
+
+    _switchToP2P() {
+      if (this._mode !== 'p2p') {
+        this._abortWS();
+        this._mode = 'p2p';
+      }
+      return this._ensureP2P();
+    }
+
+    _switchToWS() {
+      this._mode = 'ws';
+      if (this._p2p) {
+        const p = this._p2p;
+        this._p2p = null;
+        p.close(true);
+      }
+      this.state = 'closed';
+    }
+
+    /* オンライン操作の入口（P2P / server.py を自動で切り替える） */
+    createRoom(info) {
+      info = info || {};
+      if (this.isP2P()) {
+        const p2p = this._switchToP2P();
+        this.rtt = 0; this.url = null;
+        return p2p.createRoom({ name: info.name, charId: info.charId });
+      }
+      this._switchToWS();
+      const self = this;
+      return this.connect().then(function () {
+        if (!self.send({ type: 'create', name: info.name, charId: info.charId })) {
+          throw new Error('send_failed');
+        }
+        return { transport: 'ws' };
+      });
+    }
+
+    joinRoom(code, info) {
+      info = info || {};
+      if (this.isP2P()) {
+        const p2p = this._switchToP2P();
+        this.rtt = 0; this.url = null;
+        return p2p.joinRoom(code, { name: info.name, charId: info.charId });
+      }
+      this._switchToWS();
+      const self = this;
+      return this.connect().then(function () {
+        if (!self.send({ type: 'join', room: code, name: info.name, charId: info.charId })) {
+          throw new Error('send_failed');
+        }
+        return { transport: 'ws' };
+      });
+    }
+
+    quickMatch(info) {
+      info = info || {};
+      if (this.isP2P()) {
+        const p2p = this._switchToP2P();
+        this.rtt = 0; this.url = null;
+        return p2p.quickMatch({ name: info.name, charId: info.charId });
+      }
+      this._switchToWS();
+      const self = this;
+      return this.connect().then(function () {
+        if (!self.send({ type: 'quick', name: info.name, charId: info.charId })) {
+          throw new Error('send_failed');
+        }
+        return { transport: 'ws' };
+      });
+    }
+
+    cancelQuick() {
+      if (this._mode === 'p2p' && this._p2p) { this._p2p.cancelQuick(); return; }
+      if (this.ws && this.ws.readyState === 1) this.send({ type: 'cancelQuick' });
+    }
 
     /* 接続を試す URL の候補を優先順に返す。
      * ・明示指定 (?server= / 設定欄) があればそれだけを使う
@@ -265,6 +383,7 @@
     }
 
     send(obj) {
+      if (this._mode === 'p2p') return !!(this._p2p && this._p2p.send(obj));
       if (!this.ws || this.ws.readyState !== 1) return false;
       try {
         this.ws.send(JSON.stringify(obj));
@@ -272,7 +391,10 @@
       } catch (e) { return false; }
     }
 
-    isOpen() { return !!(this.ws && this.ws.readyState === 1); }
+    isOpen() {
+      if (this._mode === 'p2p') return !!(this._p2p && this._p2p.isOpen());
+      return !!(this.ws && this.ws.readyState === 1);
+    }
 
     close(manual) {
       this._manualClose = manual !== false;
@@ -289,6 +411,7 @@
       this.ws = null;
       this.state = 'closed';
       this._connectPromise = null;
+      if (this._p2p) this._p2p.close(manual);
     }
   }
 

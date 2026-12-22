@@ -196,10 +196,10 @@
    * 同じWi-Fi内の server.py（ws://）へ直接接続できない。原因が伝わる文言にする。 */
   function connectFailureMessage() {
     const override = state.net && state.net.getServerUrl ? state.net.getServerUrl() : '';
+    if (!override) {
+      return 'P2Pで接続できませんでした。相手も同じページを開いているか確認してください。うまくつながらない場合は、接続先サーバー欄に server.py / wss:// を指定してください。';
+    }
     if (isHttpsPage()) {
-      if (!override) {
-        return 'サーバーに接続できませんでした。HTTPSのページ（GitHub Pages）からは同じWi-Fi内のPCのサーバーへ直接接続できません。サーバーPCでは http://localhost:8000/、他のPCは http://（サーバーPCのIP）:8000/ を開いてください。';
-      }
       if (/^ws:\/\//i.test(override)) {
         return 'サーバーに接続できませんでした。HTTPSのページからは ws:// に接続できないため、http://localhost:8000/ か http://（サーバーPCのIP）:8000/ を開くか、接続先サーバー欄に wss://…/ws を指定してください。';
       }
@@ -217,24 +217,19 @@
     let host = '';
     try { host = root.location.hostname; } catch (e) {}
     if (host === 'localhost' || host === '127.0.0.1') return;
-    note.textContent = '※このページはHTTPS（GitHub Pages）です。同じWi-Fi内のPCのサーバーへ直接は接続できないため、サーバーPCは http://localhost:8000/、他のPCは http://（サーバーPCのIP）:8000/ を開いて参加してください。WSSサーバーを使う場合だけ上の欄に wss://…/ws を入力します。';
+    note.textContent = '※このページはHTTPS（GitHub Pages）です。接続先サーバー欄が空欄なら、サーバー不要のP2P（ブラウザ同士）で対戦できます。ホストもゲストも同じページを開いてください。server.py を使う場合だけ、上の欄に wss://…/ws を指定します（HTTPSのページから ws:// には接続できません）。';
     note.classList.remove('hidden');
     note.hidden = false;
   }
 
-  function ensureConnected() {
-    if (state.net.isOpen()) { state.online.connected = true; updateNetPill('online'); return Promise.resolve(); }
-    updateNetPill('connecting');
-    return state.net.connect().then(function () {
-      state.online.connected = true; updateNetPill('online');
-    }).catch(function () {
-      updateNetPill('offline');
-      const tried = state.net.candidateUrls ? state.net.candidateUrls() : [];
-      if (root.console && console.warn) console.warn('[SS] サーバーに接続できませんでした。試したURL:', tried);
-      SS.UI.toast(connectFailureMessage(), 'error', 7000);
-      SS.Audio.sfx('error');
-      throw new Error('connect_failed');
-    });
+  function onlineActionError(err) {
+    if (root.console && console.warn) console.warn('[SS] オンライン操作に失敗:', err);
+    setOnlineBusy(false);
+    showQueued(false);
+    if (err && err.handled) return;
+    const msg = (err && err.userMessage) || connectFailureMessage();
+    SS.UI.toast(msg, 'error', 7000);
+    SS.Audio.sfx('error');
   }
 
   function setOnlineBusy(b) {
@@ -690,7 +685,7 @@
         if (e.key === 'Enter') { e.preventDefault(); doJoinRoom(); }
       });
     }
-    // 接続先サーバー（空欄なら自動。LAN や公開サーバーに繋ぐときだけ指定する）
+    // 接続先サーバー（空欄ならサーバー不要のP2P。server.py や WSS を使うときだけ指定する）
     const serverInput = $('input-server');
     if (serverInput) {
       try { serverInput.value = root.localStorage.getItem('ss_ws_server') || ''; } catch (e) {}
@@ -756,25 +751,18 @@
       SS.Audio.sfx('click');
       const name = syncName();
       setOnlineBusy(true);
-      ensureConnected().then(function () {
-        if (!state.net.send({ type: 'create', name: name, charId: state.selectedChar })) setOnlineBusy(false);
-      }).catch(function () { setOnlineBusy(false); });
+      state.net.createRoom({ name: name, charId: state.selectedChar }).catch(onlineActionError);
     });
     on('btn-quick', 'click', function () {
       SS.Audio.sfx('click');
       const name = syncName();
-      setOnlineBusy(true);
-      ensureConnected().then(function () {
-        if (state.net.send({ type: 'quick', name: name, charId: state.selectedChar })) {
-          state.online.queued = true;
-          const q = $('quick-status'); if (q) q.classList.remove('hidden');
-        } else setOnlineBusy(false);
-      }).catch(function () { setOnlineBusy(false); });
+      showQueued(true);
+      state.net.quickMatch({ name: name, charId: state.selectedChar }).catch(onlineActionError);
     });
     on('btn-join-room', 'click', doJoinRoom);
     on('btn-cancel-quick', 'click', function () {
       SS.Audio.sfx('back');
-      if (state.net.isOpen()) state.net.send({ type: 'cancelQuick' });
+      state.net.cancelQuick();
       showQueued(false);
     });
 
@@ -935,9 +923,7 @@
     SS.Audio.sfx('click');
     const name = syncName();
     setOnlineBusy(true);
-    ensureConnected().then(function () {
-      if (!state.net.send({ type: 'join', room: code, name: name, charId: state.selectedChar })) setOnlineBusy(false);
-    }).catch(function () { setOnlineBusy(false); });
+    state.net.joinRoom(code, { name: name, charId: state.selectedChar }).catch(onlineActionError);
   }
 
   function leaveLobby(fromBattle) {
@@ -1201,7 +1187,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221b');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261221c');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

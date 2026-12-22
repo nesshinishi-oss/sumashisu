@@ -38,7 +38,11 @@ except Exception as exc:  # pragma: no cover
 BASE_DIR = Path(__file__).resolve().parent
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 紛らわしい 0/O/1/I を除外
 MAX_PLAYERS = 2
-VALID_CHARS = {"akane", "mint", "sora", "garnet"}
+VALID_CHARS = {
+    "akane", "mint", "sora", "garnet",
+    "yuki", "raika", "marin", "kanade", "lumina", "nox", "flora", "archer",
+    "lin", "prima", "chrono", "noa", "titania", "giselle", "kagura", "mira",
+}
 DEFAULT_CHAR = "akane"
 
 mimetypes.add_type("application/javascript; charset=utf-8", ".js")
