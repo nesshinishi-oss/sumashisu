@@ -8,6 +8,7 @@
   const W = 1280, H = 720;
   const TAU = Math.PI * 2;
   const CHAR_SCALE = 1.18;
+  const TICK = 1 / 60;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -106,7 +107,75 @@
       this.resize();
     }
 
+    // 描画補間：前ティックと現ティックの間を alpha で補間して描く
+    applyInterp(game, alpha) {
+      const saved = { fighters: [], projectiles: [], items: [], particles: [], vfx: [] };
+      if (!(alpha > 0.001) || !game) return saved;
+      const a = clamp(alpha, 0, 1);
+      const mix = (cur, prev, jump) => (prev == null || Math.abs(cur - prev) > jump) ? cur : prev + (cur - prev) * a;
+      const fs = game.fighters || [];
+      for (let i = 0; i < fs.length; i++) {
+        const f = fs[i];
+        if (f._px == null) continue;
+        saved.fighters.push({ o: f, x: f.x, y: f.y });
+        f.x = mix(f.x, f._px, 180);
+        f.y = mix(f.y, f._py, 180);
+      }
+      const ps = game.projectiles || [];
+      for (let i = 0; i < ps.length; i++) {
+        const p = ps[i];
+        if (p._px == null) continue;
+        saved.projectiles.push({ o: p, x: p.x, y: p.y });
+        p.x = mix(p.x, p._px, 260);
+        p.y = mix(p.y, p._py, 260);
+      }
+      const its = game.items || [];
+      for (let i = 0; i < its.length; i++) {
+        const it = its[i];
+        if (it._px == null) continue;
+        saved.items.push({ o: it, x: it.x, y: it.y });
+        it.x = mix(it.x, it._px, 140);
+        it.y = mix(it.y, it._py, 140);
+      }
+      const pts = game.particles || [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p._px == null) continue;
+        saved.particles.push({ o: p, x: p.x, y: p.y });
+        p.x = p._px + (p.x - p._px) * a;
+        p.y = p._py + (p.y - p._py) * a;
+      }
+      // エフェクトは時刻をわずかに進めて 60Hz のカクつきを抑える
+      const vfx = game.vfx || [];
+      for (let i = 0; i < vfx.length; i++) {
+        const v = vfx[i];
+        saved.vfx.push({ o: v, t: v.t });
+        v.t = Math.min(v.dur, v.t + a * TICK);
+      }
+      return saved;
+    }
+
+    restoreInterp(saved) {
+      if (!saved) return;
+      for (let i = 0; i < saved.fighters.length; i++) { const s = saved.fighters[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < saved.projectiles.length; i++) { const s = saved.projectiles[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < saved.items.length; i++) { const s = saved.items[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < saved.particles.length; i++) { const s = saved.particles[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < saved.vfx.length; i++) { const s = saved.vfx[i]; s.o.t = s.t; }
+    }
+
     render(game, time, opts) {
+      opts = opts || {};
+      if (!game || !this.ctx) return;
+      const interp = this.applyInterp(game, opts.alpha || 0);
+      try {
+        this.renderFrame(game, time, opts);
+      } finally {
+        this.restoreInterp(interp);
+      }
+    }
+
+    renderFrame(game, time, opts) {
       opts = opts || {};
       if (!game || !this.ctx) return;
       this.time = time;
@@ -138,6 +207,24 @@
           const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.022;
           if (z > zoom + 0.0005) {
             zoom = z; zx = W / 2; zy = H * 0.46;
+          }
+        } else if (v.type === 'impact') {
+          // 強打・クラッシュの瞬間にカメラをぐっと寄せる
+          const k = clamp(v.t / v.dur, 0, 1);
+          const amp = v.big ? 0.03 : 0.013;
+          const z = 1 + Math.sin(Math.min(1, k * 2.6) * Math.PI) * amp;
+          if (z > zoom + 0.0005) {
+            zoom = z;
+            zx = lerp(W / 2, v.x, 0.45);
+            zy = lerp(H / 2, v.y, 0.45);
+          }
+        } else if (v.type === 'clash') {
+          const k = clamp(v.t / v.dur, 0, 1);
+          const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.022;
+          if (z > zoom + 0.0005) {
+            zoom = z;
+            zx = lerp(W / 2, v.x, 0.45);
+            zy = lerp(H / 2, v.y, 0.45);
           }
         }
       }
@@ -237,6 +324,9 @@
         ctx.fillRect(0, 0, W, H);
       }
 
+      // 試合終了直後は紙吹雪と花火で勝者を祝う
+      if (game.phase === 'over') this.drawCelebration(ctx, game, time);
+
       // HUD
       if (opts.hud !== false) this.drawHud(ctx, game, time, opts);
 
@@ -332,8 +422,40 @@
         ctx.closePath(); ctx.fill();
         ctx.restore();
       }
+      // 中央から交差する淡いビーム（終盤はさらに華やかに）
+      const cross = [
+        { x: W * 0.5, ang: 0.2 + Math.sin(time * 0.5 + 2.0) * 0.09, col: '#ffe36e' },
+        { x: W * 0.5, ang: Math.PI - 0.2 - Math.sin(time * 0.44) * 0.09, col: '#b6a6ff' }
+      ];
+      for (let i = 0; i < cross.length; i++) {
+        const b = cross[i];
+        const alpha = 0.02 + energy * 0.025 + 0.012 * Math.sin(time * 1.1 + i * 1.7);
+        ctx.save();
+        ctx.translate(b.x, -20);
+        ctx.rotate(b.ang - Math.PI / 2);
+        const g = ctx.createLinearGradient(0, 0, 0, 620);
+        g.addColorStop(0, hexA(b.col, Math.max(0, alpha * 1.6)));
+        g.addColorStop(0.6, hexA(b.col, Math.max(0, alpha * 0.6)));
+        g.addColorStop(1, hexA(b.col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-10, 0); ctx.lineTo(10, 0);
+        ctx.lineTo(120, 620); ctx.lineTo(-120, 620);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      // ふわふわ漂う光の玉
+      for (let i = 0; i < 7; i++) {
+        const s = i * 2.27 + 1.1;
+        const bx = (0.08 + 0.84 * ((s * 0.618 + time * (0.008 + (i % 3) * 0.003)) % 1)) * W;
+        const by = (0.18 + 0.6 * ((s * 0.31 + time * (0.016 + (i % 2) * 0.006)) % 1)) * H;
+        const br = 10 + (i % 3) * 7;
+        const ba = 0.05 + 0.04 * Math.sin(time * 1.3 + i * 2.2) + energy * 0.05;
+        ctx.fillStyle = hexA(i % 2 ? '#ffe36e' : '#9df3ff', Math.max(0, ba));
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fill();
+      }
       // 舞い上がる光の粒（背景の華やかさ用）
-      const n = lastStock ? 16 : 10;
+      const n = lastStock ? 18 : 12;
       for (let i = 0; i < n; i++) {
         const seed = i * 1.73 + 0.4;
         const px = (0.07 + 0.86 * ((seed * 0.618 + time * (0.012 + (i % 3) * 0.004)) % 1)) * W;
@@ -353,6 +475,67 @@
         rg.addColorStop(1, hexA('#8f9bff', 0.05 + pulse * 0.04));
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, W, 160);
+      }
+      ctx.restore();
+    }
+
+    /* ---------------- 試合終了の祝福演出 ---------------- */
+    drawCelebration(ctx, game, time) {
+      const cols = ['#ffe36e', '#ff7a9c', '#6fe3ff', '#b6a6ff', '#ffffff'];
+      // 花火（空に3発をずらして打ち上げる）
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const bursts = [
+        { x: 290, y: 190, ph: 0.0, c: '#ffe36e' },
+        { x: 980, y: 160, ph: 0.37, c: '#ff8fc4' },
+        { x: 640, y: 120, ph: 0.68, c: '#9df3ff' }
+      ];
+      for (let b = 0; b < bursts.length; b++) {
+        const B = bursts[b];
+        const k = ((time * 0.7 + B.ph) % 1);
+        if (k < 0.08) continue;
+        const fade = Math.pow(1 - k, 1.5);
+        const rad = 20 + easeOut(k) * 120;
+        ctx.save();
+        ctx.translate(B.x, B.y);
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rad * 0.6);
+        g.addColorStop(0, hexA('#ffffff', 0.6 * fade));
+        g.addColorStop(0.4, hexA(B.c, 0.35 * fade));
+        g.addColorStop(1, hexA(B.c, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, rad * 0.6, 0, TAU); ctx.fill();
+        for (let i = 0; i < 16; i++) {
+          const a = i * TAU / 16 + b * 0.4;
+          const r0 = rad * 0.35, r1 = rad * (0.85 + (i % 3) * 0.12);
+          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : B.c, 0.85 * fade);
+          ctx.lineWidth = 3 * fade + 1; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 + k * k * 30);
+          ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 + k * k * 44);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      // ひらひら舞い落ちる紙吹雪
+      ctx.save();
+      const n = 56;
+      for (let i = 0; i < n; i++) {
+        const seed = i * 1.618 + 0.7;
+        const speed = 170 + (i % 5) * 46;
+        const xBase = ((seed * 0.618) % 1) * (W + 120) - 60;
+        const drift = Math.sin(time * (1.4 + (i % 3) * 0.4) + i * 1.7) * 38;
+        const y = ((time * speed + ((seed * 0.37) % 1) * (H + 90)) % (H + 90)) - 45;
+        const rot = time * (2.4 + (i % 4) * 1.1) + i;
+        const flip = Math.abs(Math.cos(rot * 0.9));
+        const w = 9 + (i % 3) * 4;
+        ctx.save();
+        ctx.translate(xBase + drift, y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.fillRect(-w / 2, -w * 0.4 * (0.35 + flip * 0.65), w, w * 0.8 * (0.35 + flip * 0.65));
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -451,6 +634,61 @@
         ctx.restore();
         ctx.restore();
       }
+    }
+
+    // 高ダメージ時の危険オーラ（ダメージが高いほど強く燃える）
+    drawDangerAura(ctx, f, time) {
+      if (f.dead || f.star > 0 || f.percent < 85) return;
+      const h = f.char.stats.height * CHAR_SCALE;
+      const cx = f.x, cy = f.y - h * 0.5;
+      const lvl = clamp((f.percent - 85) / 90, 0, 1);
+      const col = f.percent >= 120 ? '#ff4f86' : (f.percent >= 100 ? '#ff6a5a' : '#ffb347');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const pulse = 0.85 + 0.15 * Math.sin(time * 7.5 + f.id * 1.7);
+      const rad = (52 + lvl * 26) * pulse;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+      g.addColorStop(0, hexA(col, 0.2 + lvl * 0.12));
+      g.addColorStop(0.55, hexA(col, 0.12 + lvl * 0.08));
+      g.addColorStop(1, hexA(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+      const n = 4 + Math.round(lvl * 4);
+      for (let i = 0; i < n; i++) {
+        const ph = (time * (0.9 + (i % 3) * 0.25) + i * 0.37) % 1;
+        const px = cx + Math.sin(time * 2.4 + i * 2.1) * (22 + (i % 3) * 6);
+        const py = f.y - 6 - ph * (h * 0.95);
+        ctx.fillStyle = hexA(i % 2 ? col : '#fff3c4', (1 - ph) * (0.5 + lvl * 0.35));
+        ctx.beginPath(); ctx.arc(px, py, 2.2 + (1 - ph) * 2.2, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ダッシュ・高速移動時の残像ストリーク
+    drawDashTrail(ctx, f, time, col) {
+      if (f.dead) return;
+      const vx = f.vx || 0;
+      if (!(f.dashT > 0 || Math.abs(vx) > 520)) return;
+      const dir = Math.abs(vx) > 20 ? (vx > 0 ? -1 : 1) : -f.facing;
+      const len = clamp(Math.abs(vx) * 0.1, 24, 78);
+      const h = f.char.stats.height * CHAR_SCALE;
+      const cy = f.y - h * 0.5;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const ph = i / 4;
+        const yOff = (ph - 0.5) * h * 0.75;
+        const x0 = f.x + dir * (8 + ph * 6);
+        const x1 = f.x + dir * (len * (1 - ph * 0.4) + 10);
+        const grd = ctx.createLinearGradient(x0, 0, x1, 0);
+        grd.addColorStop(0, hexA(col.glow, 0.34));
+        grd.addColorStop(1, hexA(col.main, 0));
+        ctx.strokeStyle = grd;
+        ctx.lineWidth = 3.5 - ph * 1.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x0, cy + yOff); ctx.lineTo(x1, cy + yOff * 0.85); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 強化アイテムの効果中オーラ（背面）
@@ -719,6 +957,11 @@
       if (f.state === 'attack' && f.move) {
         this.drawAttackFx(ctx, f, time, col, info, false);
       }
+
+      // 高ダメージの危険オーラ
+      this.drawDangerAura(ctx, f, time);
+      // ダッシュ・高速移動の残像
+      this.drawDashTrail(ctx, f, time, col);
 
       // アイテム効果中のオーラ
       this.drawBuffFx(ctx, f, time, false);
@@ -1332,6 +1575,33 @@
         }
         starPath(ctx, 0, 0, v.size * (0.5 + easeOut(k) * 0.35), v.size * 0.16, 6, k * 1.2);
         ctx.fillStyle = 'rgba(255,255,255,' + ((1 - k) * 0.85).toFixed(3) + ')'; ctx.fill();
+      } else if (v.type === 'impact') {
+        // 強打・クラッシュ時の放射状インパクトライン
+        ctx.translate(v.x, v.y);
+        ctx.globalCompositeOperation = 'lighter';
+        const sp = 1 - k;
+        const n = v.big ? 14 : 8;
+        const len = (v.big ? 150 : 90) * (0.45 + easeOut(k) * 0.9);
+        const rot = v.dir >= 0 ? 0.18 : -0.18;
+        for (let i = 0; i < n; i++) {
+          const a = i * TAU / n + rot + k * 0.35;
+          const r0 = 14 + easeOut(k) * (v.big ? 42 : 24);
+          const r1 = r0 + len * (0.65 + (i % 3) * 0.22);
+          ctx.strokeStyle = hexA(i % 3 === 0 ? '#ffffff' : v.color, sp * (v.big ? 0.85 : 0.6));
+          ctx.lineWidth = (v.big ? 4.5 : 3) * sp + 1;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+          ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+          ctx.stroke();
+        }
+        const cr = (v.big ? 80 : 48) * (0.5 + easeOut(k));
+        ctx.strokeStyle = hexA('#ffffff', sp * 0.9);
+        ctx.lineWidth = (v.big ? 5 : 3) * sp + 1;
+        ctx.beginPath();
+        ctx.moveTo(-cr, 0); ctx.lineTo(cr, 0);
+        ctx.moveTo(0, -cr * 0.7); ctx.lineTo(0, cr * 0.7);
+        ctx.stroke();
       } else if (v.type === 'dmg') {
         const rise = easeOut(k) * 42;
         const pop = k < 0.18 ? easeOutBack(k / 0.18) : 1;
@@ -1668,6 +1938,12 @@
       } else if (p.shape === 'streak') {
         ctx.strokeStyle = p.color; ctx.lineWidth = p.size; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 34); ctx.stroke();
+      } else if (p.shape === 'confetti') {
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+        const flip = Math.abs(Math.cos((p.rot || 0) * 0.9 + (p.life || 0) * 5));
+        const hh = p.size * (0.35 + flip * 0.65);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size, -hh * 0.5, p.size * 2, hh);
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.6 + 0.4 * a), 0, TAU); ctx.fill();

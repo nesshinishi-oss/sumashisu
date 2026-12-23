@@ -202,10 +202,27 @@
 
     other(f) { return this.fighters[1 - f.id] || null; }
 
+    // 描画補間用：前ティックの位置を保存する（高リフレッシュレートでも滑らかに描画する）
+    capturePrevPositions() {
+      for (let i = 0; i < this.fighters.length; i++) {
+        const f = this.fighters[i];
+        f._px = f.x; f._py = f.y;
+      }
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const p = this.projectiles[i];
+        p._px = p.x; p._py = p.y;
+      }
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i];
+        it._px = it.x; it._py = it.y;
+      }
+    }
+
     /* ---------------- メインステップ（ホスト／ローカル） ---------------- */
     step(rawInputs, dt) {
       dt = dt || TICK;
       this.events = [];
+      this.capturePrevPositions();
       const inputs = this.fighters.map((f, i) => normInput(rawInputs && rawInputs[i]));
 
       // カウントダウン
@@ -1501,6 +1518,13 @@
           if (ev.heavy && !ev.armored) {
             this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#fff3c4', t: 0, dur: 0.3, r0: 16, r1: 88 });
           }
+          // 強打・コンボ中は放射状のインパクトラインを足して手応えを強調
+          if (!ev.armored && (ev.heavy || ev.dmg >= 9 || ev.combo >= 4)) {
+            this.vfx.push({
+              type: 'impact', x: ev.x, y: ev.y, color: col, dir: ev.dir || 1,
+              big: !!ev.heavy, t: 0, dur: ev.heavy ? 0.32 : 0.22
+            });
+          }
           if (ev.combo >= 2) {
             this.vfx.push({
               type: 'combo', x: ev.x, y: ev.y - 72 - Math.min(26, (ev.combo - 2) * 5), n: ev.combo, color: col,
@@ -1530,6 +1554,18 @@
               life: 0.6 + Math.random() * 0.5, maxLife: 1.1, size: 3 + Math.random() * 6,
               color: k % 3 === 0 ? '#fff5c2' : col, gravity: 380, shape: k % 2 ? 'star' : 'circle',
               rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12
+            });
+          }
+          // 撃墜を祝う紙吹雪
+          const CONF = ['#ffe36e', '#ff7a9c', '#6fe3ff', '#b6a6ff', '#ffffff'];
+          for (let k = 0; k < 22; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 300;
+            this.particles.push({
+              x: ev.x + (Math.random() - 0.5) * 60, y: ev.y + (Math.random() - 0.5) * 40,
+              vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120,
+              life: 1.0 + Math.random() * 0.7, maxLife: 1.7, size: 3.5 + Math.random() * 3.5,
+              color: CONF[k % CONF.length], gravity: 250, shape: 'confetti',
+              rot: Math.random() * 6, vr: (Math.random() - 0.5) * 18
             });
           }
         } else if (ev.type === 'djump') {
@@ -1564,10 +1600,12 @@
           this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c1, t: 0, dur: 0.44, r0: 8, r1: 84 });
           this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c2, t: 0, dur: 0.5, r0: 6, r1: 62 });
           this.vfx.push({ type: 'clash', x: ev.x, y: ev.y, t: 0, dur: 0.6 });
+          this.vfx.push({ type: 'impact', x: ev.x, y: ev.y, color: '#ffe36e', dir: 1, big: true, t: 0, dur: 0.36 });
           this.vfx.push({
             type: 'hitflash', x: ev.x, y: ev.y, color: '#ffe36e', t: 0, dur: 0.26, size: 54, dir: 1
           });
           this.flash = Math.max(this.flash, 0.1);
+          this.shake = Math.max(this.shake, 11);
           for (let k = 0; k < 18; k++) {
             const a = Math.random() * Math.PI * 2, sp = 180 + Math.random() * 420;
             this.particles.push({
@@ -1687,6 +1725,7 @@
         const p = this.particles[i];
         p.life -= dt;
         if (p.life <= 0) { this.particles.splice(i, 1); continue; }
+        p._px = p.x; p._py = p.y;
         p.vy += (p.gravity || 0) * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
         p.rot += (p.vr || 0) * dt;

@@ -1102,7 +1102,10 @@
         state.game.updateGuestVisual(now);
       }
       try { updateBattleMood(); } catch (e) {}
-      state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
+      // 60Hz固定ステップの残り時間で前後ティックを補間し、高リフレッシュレートでも滑らかに描画する
+      const guestMode = state.mode === 'online' && state.online.role === 'guest';
+      const interpAlpha = guestMode ? 0 : Math.max(0, Math.min(1, acc / TICK));
+      state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true, alpha: interpAlpha });
       updateBattleNet(now);
       return;
     }
@@ -1255,7 +1258,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222k');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222l');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
