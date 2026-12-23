@@ -159,6 +159,8 @@
       this.oppReach = null;
       this.oppReachId = null;
       this.edgeSide = 0;
+      this.itemTargetId = null;
+      this.fleeing = false;
     }
 
     newInput() {
@@ -207,6 +209,59 @@
         }
       }
       return info;
+    }
+
+    /* ---- 取りに行くドロップアイテムを選ぶ ----
+     * 近くのアイテムを基本に、体力が低いときの回復アイテムをやや優先する。
+     * 現在の目標が残っている間はボーナスを与えて、行き先がちらつかないようにする。
+     * --------------------------------------------------------- */
+    findItem(me, game) {
+      const list = game && game.items;
+      if (!list || !list.length) { this.itemTargetId = null; return null; }
+      let best = null, bestScore = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        if (!it || it.dead) continue;
+        if (it.x < STAGE.x1 + 20 || it.x > STAGE.x2 - 20) continue;
+        let score = Math.abs(it.x - me.x) + Math.max(0, me.y - it.y) * 0.15;
+        // ダメージが少ないときの回復アイテムは優先度を少し下げる
+        if (it.kind === 'heal' && me.percent < 20) score += 90;
+        if (it.id != null && it.id === this.itemTargetId) score -= 70;
+        if (score < bestScore) { bestScore = score; best = it; }
+      }
+      this.itemTargetId = best ? best.id : null;
+      return best;
+    }
+
+    // アイテムの位置まで移動する（届いたら着地を待つ）。行動したら true
+    chaseItem(me, item, allowDash) {
+      if (!item || item.dead) return false;
+      const tx = Math.max(STAGE.x1 + 30, Math.min(STAGE.x2 - 30, item.x));
+      const dxI = tx - me.x;
+      const adxI = Math.abs(dxI);
+      const dirI = dxI >= 0 ? 1 : -1;
+      if (!me.grounded) {
+        if (adxI > 13) {
+          const nx = me.x + dirI * 28;
+          if (nx > STAGE.x1 + 30 && nx < STAGE.x2 - 30) this.hold(dirI);
+          else this.hold(me.x < STAGE_CX ? 1 : -1);
+        }
+        return true;
+      }
+      if (adxI > 15) {
+        if (allowDash && adxI > 180 && this.dashPhase === 0 && this.dashCd <= 0) {
+          const nx = me.x + dirI * 240;
+          if (nx > STAGE.x1 + 24 && nx < STAGE.x2 - 24) {
+            this.startDash(dirI, 'item', 0.34);
+            this.dashCd = 0.35;
+            return true;
+          }
+        }
+        this.hold(dirI);
+        return true;
+      }
+      // アイテムの真下：落下中ならそのまま待つ
+      return true;
     }
 
     // 自分に向かってくる飛び道具を探す
@@ -377,6 +432,7 @@
         this.needGimp = true; this.wasGrounded = false; this.diDecided = false;
         this.dashPhase = 0; this.retreatT = 0; this.jumpHold = 0; this.projDodgeT = 0;
         this.evadeJumpT = 0; this.evadeApplied = true; this.punishT = 0;
+        this.fleeing = false;
         return;
       }
 
@@ -446,6 +502,7 @@
       /* ================= 復帰ルーチン ================= */
       if (offstage) {
         this.dashPhase = 0; this.projDodgeT = 0; this.evadeJumpT = 0; this.airDirT = 0;
+        this.fleeing = false;
         const dxEdge = me.x < STAGE.x1 ? STAGE.x1 - me.x : (me.x > STAGE.x2 ? me.x - STAGE.x2 : 0);
         const overStageX = me.x >= STAGE.x1 - 4 && me.x <= STAGE.x2 + 4;
         const underStage = overStageX && me.y > STAGE.y + 16;
@@ -495,8 +552,12 @@
         return nx > STAGE.x1 + 16 && nx < STAGE.x2 - 16;
       };
 
-      // 相手が復活待ち
+      // 取りに行くアイテム（落ちてくる予定の位置も含めて探す）
+      const itemTarget = this.findItem(me, game);
+
+      // 相手が復活待ち：アイテムがあれば拾いに行き、なければ中央で待つ
       if (opp.dead) {
+        if (itemTarget && this.chaseItem(me, itemTarget, false)) return;
         this.dashPhase = 0;
         if (centerDir !== 0 && Math.abs(me.x - STAGE_CX) > 40) this.hold(centerDir);
         return;
@@ -534,6 +595,19 @@
         }
       }
 
+      /* ---- 相手が無敵（スター・復活直後など）：距離を取って逃げる ---- */
+      const oppInvincible = !!((opp.star && opp.star > 0) || (opp.invuln && opp.invuln > 0.08));
+      if (oppInvincible && !this.fleeing) {
+        this.fleeing = true;
+        this.dashPhase = 0;
+        this.projDodgeT = 0;
+        this.evadeJumpT = 0;
+        this.airDirT = 0;
+        this.retreatT = 0;
+      } else if (!oppInvincible) {
+        this.fleeing = false;
+      }
+
       /* ================= ダッシュ制御 ================= */
       if (me.grounded && this.dashPhase > 0) {
         if (!oppOnStage) {
@@ -561,6 +635,43 @@
           if (this.dashT <= 0 || (this.dashMode === 'approach' && !ahead)) this.dashPhase = 0;
           return;
         }
+      }
+
+      /* ================= 相手が無敵：逃げる ================= */
+      if (oppInvincible && this.dashPhase === 0) {
+        if (me.grounded) {
+          const FAR = 300;
+          if (adx >= FAR) {
+            // 十分離れている：相手が反対側にいるときは端で距離を保って様子を見る
+            if (me.x < STAGE.x1 + 150 && opp.x < me.x) this.hold(1);
+            else if (me.x > STAGE.x2 - 150 && opp.x > me.x) this.hold(-1);
+            return;
+          }
+          const room = away > 0 ? (STAGE.x2 - 30) - me.x : me.x - (STAGE.x1 + 30);
+          if (room > 70) {
+            if (room > 230 && adx < 230 && this.dashCd <= 0) {
+              this.startDash(away, 'away', 0.34);
+              this.dashCd = 0.45;
+              return;
+            }
+            this.hold(away);
+            return;
+          }
+          // 端に追い込まれた：相手を飛び越えて反対側へ逃げる
+          if (adx < 260 && this.jumpCd <= 0 && this.lock.jump <= 0) {
+            this.jumpHold = 0.24;
+            this.jumpCd = 0.55;
+            if (this.press('jump')) { this.hold(dirToOpp); return; }
+          }
+          if (room > 8) this.hold(away);
+          return;
+        }
+        // 空中：相手から遠い側へドリフトして着地する
+        const targetX = opp.x < STAGE_CX ? STAGE.x2 - 110 : STAGE.x1 + 110;
+        if (me.x < STAGE.x1 + 46) this.hold(1);
+        else if (me.x > STAGE.x2 - 46) this.hold(-1);
+        else if (Math.abs(targetX - me.x) > 14) this.hold(targetX > me.x ? 1 : -1);
+        return;
       }
 
       /* ================= 相手が場外：復帰狩り ================= */
@@ -649,6 +760,11 @@
         }
         if (lowRes && me.vy > 200 && me.y > STAGE.y - 170 && edgeDist < 190) {
           this.hold(me.x < STAGE_CX ? 1 : -1);
+          return;
+        }
+        // アイテムがあれば、その真上に着地するように寄る
+        if (itemTarget) {
+          this.chaseItem(me, itemTarget, false);
           return;
         }
         // 空中攻撃の判定
@@ -764,6 +880,9 @@
         if (adx > this.oppReach.norm + 90 && canApproachSafe(28)) this.hold(dirToOpp);
         return;
       }
+
+      /* ---- ドロップアイテムを取りに行く ---- */
+      if (itemTarget && this.chaseItem(me, itemTarget, true)) return;
 
       /* ---- 通常の立ち回り ---- */
       const oppNorm = this.oppReach.norm;
