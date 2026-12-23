@@ -394,10 +394,9 @@
         const maxC = winner.maxCombo || 0;
         const dealt = (r.dealt && r.dealt[winner.id]) || 0;
         if (!gs.infiniteStocks && winner.falls === 0 && winner.kos >= (gs.stocks || 3)) award = '★ パーフェクト！';
-        else if (maxC >= 4) award = '★ コンボマスター！';
-        else if (dealt >= 250) award = '★ 大あばれ！';
-        else if ((game.matchTime || 0) <= 25) award = '★ 電光石火！';
-        else if (winner.kos >= 3) award = '★ 圧巻のキル数！';
+        else if (maxC >= 6) award = '★ コンボマスター！';
+        else if (dealt >= 350) award = '★ 大あばれ！';
+        else if ((game.matchTime || 0) <= 50) award = '★ 電光石火！';
       }
       awardEl.textContent = award;
       awardEl.classList.toggle('hidden', !award);
