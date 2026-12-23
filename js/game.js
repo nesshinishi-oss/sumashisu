@@ -20,6 +20,8 @@
   const KNOCKBACK = { angleLift: 10, angleMax: 84 };
   // 全攻撃共通のダメージ・ひるみ調整
   const COMBAT = { damageScale: 0.75, hitstunScale: 0.6 };
+  // コンボ猶予: ひるみが解けたあとも、この時間内なら同じ相手の追撃をコンボとして数える
+  const COMBO = { grace: 0.65 };
   // 技の系統ごとの補正（dmg: ダメージ倍率 / kb: ふっとばし倍率）
   const ATTACK_TUNING = {
     normal: { dmg: 1, kb: 1 },
@@ -883,7 +885,8 @@
         return true;
       }
 
-      const wasCombo = victim.hitstun > 0 && victim.comboBy === attacker.id;
+      // ひるみ中だけでなく、コンボ猶予タイマーが残っていればコンボ継続扱い
+      const wasCombo = victim.comboBy === attacker.id && (victim.hitstun > 0 || victim.comboTimer > 0);
       if (wasCombo) {
         victim.comboCount++;
         victim.comboDamage += dmg;
@@ -919,7 +922,7 @@
       }
       victim.state = 'hitstun'; victim.stateT = 0;
       victim.moveKey = null; victim.move = null; victim.hitGroups = {}; victim.moveSpIdx = 0;
-      victim.comboTimer = victim.hitstun + 0.26;
+      victim.comboTimer = victim.hitstun + COMBO.grace;
       victim.landLag = 0;
 
       if (hit.status) this.applyStatus(attacker, victim, hit.status);
