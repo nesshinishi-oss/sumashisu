@@ -385,21 +385,35 @@
       UI.drawResultPreview(preview, char.id);
     }
 
-    // 試合内容に応じた称号バッジ
+    // 試合内容に応じた称号バッジ（条件を満たしたものをすべて獲得できる）
     const awardEl = document.getElementById('result-award');
     if (awardEl) {
-      let award = '';
+      const awards = [];
       if (winner) {
         const gs = game.settings || {};
         const maxC = winner.maxCombo || 0;
+        const maxCD = winner.maxComboDamage || 0;
         const dealt = (r.dealt && r.dealt[winner.id]) || 0;
-        if (!gs.infiniteStocks && winner.falls === 0 && winner.kos >= (gs.stocks || 3)) award = '★ パーフェクト！';
-        else if (maxC >= 6) award = '★ コンボマスター！';
-        else if (dealt >= 350) award = '★ 大あばれ！';
-        else if ((game.matchTime || 0) <= 50) award = '★ 電光石火！';
+        const time = game.matchTime || 0;
+        if (!gs.infiniteStocks && winner.falls === 0 && winner.kos >= (gs.stocks || 3)) awards.push('パーフェクト！');
+        if (maxC >= 6) awards.push('コンボマスター！');
+        if (maxC >= 3) awards.push('コンボ職人！');
+        if (maxCD >= 50) awards.push('大打撃！');
+        if (dealt >= 350) awards.push('大あばれ！');
+        if (dealt >= 200) awards.push('猛攻！');
+        if (time <= 50) awards.push('電光石火！');
+        if (time <= 90) awards.push('スピードスター！');
+        if (!gs.infiniteStocks && winner.stocks === 1) awards.push('ギリギリ勝利！');
+        if (time >= 120) awards.push('長期戦の覇者！');
       }
-      awardEl.textContent = award;
-      awardEl.classList.toggle('hidden', !award);
+      if (awards.length) {
+        awardEl.innerHTML = awards.map(function (a, i) {
+          return '<span class="award-badge" style="animation-delay:' + (0.28 + i * 0.09).toFixed(2) + 's">★ ' + esc(a) + '</span>';
+        }).join('');
+      } else {
+        awardEl.innerHTML = '';
+      }
+      awardEl.classList.toggle('hidden', !awards.length);
     }
 
     // スタッツ表
