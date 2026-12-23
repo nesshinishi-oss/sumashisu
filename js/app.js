@@ -498,7 +498,7 @@
   function handleGameEvent(ev) {
     const A = SS.Audio;
     switch (ev.type) {
-      case 'countdown': A.sfx('countdown'); break;
+      case 'countdown': A.sfx('countdown', { n: ev.n }); break;
       case 'go': A.sfx('go'); break;
       case 'jump': A.sfx('jump'); break;
       case 'djump': A.sfx('djump'); break;
@@ -511,12 +511,13 @@
       case 'teleport': A.sfx('teleport'); break;
       case 'land': if (!ev.quiet) A.sfx('land'); break;
       case 'hit':
-        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored });
+        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1 });
         if (ev.by != null && ev.by >= 0) state.dealt[ev.by] = (state.dealt[ev.by] || 0) + (ev.dmg || 0);
         break;
       case 'ko': A.sfx('ko'); break;
       case 'respawn': break;
       case 'gameover':
+        A.sfx('gameover');
         if (state.screen === 'battle' && state.game && state.game.phase === 'over' && !state.resultTimer && !state.resultShown) {
           state.resultTimer = setTimeout(function () {
             state.resultTimer = null;
@@ -630,6 +631,11 @@
       if (state.mode === 'cpu') note.textContent = 'CPU対戦を一時停止しています。';
       else if (state.online.role === 'host') note.textContent = 'あなたがホストです。ポーズすると試合全体（相手の画面も）止まります。';
       else note.textContent = 'ポーズ中はあなたの入力が止まります。ホストがポーズすると試合全体が止まります。';
+    }
+    if (show && SS.UI.renderPauseMoves && state.game.fighters && state.game.fighters.length) {
+      const idx = (state.mode === 'online' && state.game.fighters[state.pov]) ? state.pov : 0;
+      const f = state.game.fighters[idx];
+      if (f) SS.UI.renderPauseMoves(f.charId);
     }
     SS.Audio.sfx('click');
     acc = 0;
@@ -1031,6 +1037,22 @@
     }
   }
 
+  function updateBattleMood() {
+    const A = SS.Audio;
+    if (!A || !A.setTension) return;
+    const g = state.game;
+    if (state.screen !== 'battle' || !g || (g.settings && g.settings.infiniteStocks)) { A.setTension(0); return; }
+    let hot = 0;
+    if (g.phase === 'playing' && g.settings && !g.settings.infiniteStocks) {
+      for (let i = 0; i < g.fighters.length; i++) {
+        const f = g.fighters[i];
+        if (!f || f.dead) continue;
+        if (f.stocks === 1 && f.percent >= 80) { hot = 1; break; }
+      }
+    }
+    A.setTension(hot);
+  }
+
   function drawFrame(now) {
     const t = now / 1000;
     if (state.screen === 'battle' && state.game) {
@@ -1038,6 +1060,7 @@
       if (state.mode === 'online' && state.online.role === 'guest' && state.game.updateGuestVisual) {
         state.game.updateGuestVisual(now);
       }
+      try { updateBattleMood(); } catch (e) {}
       state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
       updateBattleNet(now);
       return;
@@ -1191,7 +1214,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222e');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222f');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

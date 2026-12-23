@@ -695,7 +695,7 @@ body.touch-device.in-battle .touch-controls {
 
 /* ---------------- ポーズ ---------------- */
 .overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(8, 4, 26, 0.68); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: screenIn 0.2s ease both; }
-.pause-card { max-width: 520px; width: 100%; text-align: center; padding: 32px 30px 26px; overflow: hidden; }
+.pause-card { max-width: 560px; width: 100%; text-align: center; padding: 32px 30px 26px; overflow-y: auto; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
 .pause-card::before {
   content: ""; position: absolute; left: 50%; top: -100px; width: 360px; height: 200px; transform: translateX(-50%);
   background: radial-gradient(ellipse, rgba(255, 120, 170, 0.25), transparent 70%); pointer-events: none;
@@ -705,6 +705,13 @@ body.touch-device.in-battle .touch-controls {
 .pause-buttons { position: relative; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
 .pause-keys { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .pause-keys b { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 7px; background: linear-gradient(180deg, #fff, #dcd4ff); color: #2a1250; font-weight: 900; margin-right: 4px; box-shadow: 0 2px 0 #8471c9; }
+.pause-moves { position: relative; margin-top: 18px; padding-top: 14px; border-top: 1px dashed rgba(255, 255, 255, 0.14); text-align: left; }
+.pause-moves h3 { margin: 0 0 9px; font-size: 13px; font-weight: 900; letter-spacing: 0.04em; color: #efe8ff; text-align: center; }
+.pause-moves .move-list { grid-template-columns: 1fr 1fr; gap: 4px 6px; margin: 0; }
+.pause-moves .move-list li { font-size: 11px; padding: 4px 6px; border-radius: 8px; }
+.pause-moves .move-list li:last-child { grid-column: 1 / -1; }
+.pause-moves .mv-cond { font-size: 10px; padding: 1px 5px; }
+.pause-moves .mv-cond small { font-size: 8.5px; }
 
 /* ---------------- リザルト ---------------- */
 #screen-result.active {
@@ -728,6 +735,7 @@ body.touch-device.in-battle .touch-controls {
 .result-banner {
   position: absolute; top: 22px; right: 26px; z-index: 2; font-size: 40px; font-weight: 900; font-style: italic;
   letter-spacing: 0.04em; transform: rotate(-6deg); line-height: 1;
+  animation: bannerPop 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) 0.12s both;
 }
 .result-banner.win { color: #ffe36e; text-shadow: 0 0 26px rgba(255, 200, 80, 0.6), 0 4px 0 rgba(110, 46, 16, 0.7); }
 .result-banner.lose { color: #a7b8ff; text-shadow: 0 4px 0 rgba(16, 12, 70, 0.8); }
@@ -743,11 +751,21 @@ body.touch-device.in-battle .touch-controls {
 .result-label { font-size: 12px; font-weight: 900; letter-spacing: 0.3em; color: #ffd98a; }
 .result-winner-name { font-size: 35px; font-weight: 900; line-height: 1.25; margin: 2px 0 2px; word-break: break-word; }
 .result-winner-name small { font-size: 13px; font-weight: 800; color: var(--muted); background: rgba(255, 255, 255, 0.1); padding: 3px 9px; border-radius: 999px; vertical-align: middle; margin-left: 6px; white-space: nowrap; }
-.result-winner-char { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+.result-winner-char { font-size: 15px; font-weight: 800; margin-bottom: 8px; }
+.result-award {
+  display: inline-block; margin: 0 0 10px; padding: 5px 13px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 900; letter-spacing: 0.04em; color: #2a1250;
+  background: linear-gradient(135deg, #fff6c9, #ffd166 55%, #ff9bb8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 6px 18px rgba(255, 180, 90, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  animation: awardIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.32s both;
+}
+.result-award.hidden { display: none; }
 .result-quote { font-size: 14px; line-height: 1.8; font-weight: 700; color: #ebe5ff; }
 .result-stats { position: relative; z-index: 1; background: rgba(8, 5, 28, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 18px; padding: 12px 16px; margin-bottom: 12px; font-size: 13px; }
-.stats-head, .stats-row { display: grid; grid-template-columns: 1.9fr 0.6fr 0.6fr 0.8fr 0.95fr; align-items: center; gap: 6px; text-align: center; }
+.stats-head, .stats-row { display: grid; grid-template-columns: 1.8fr 0.5fr 0.5fr 0.7fr 0.82fr 0.85fr; align-items: center; gap: 6px; text-align: center; }
 .stats-head { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; padding-bottom: 6px; border-bottom: 1px dashed rgba(255, 255, 255, 0.14); }
+.stats-head span { white-space: nowrap; }
 .stats-head span:first-child, .st-player { text-align: left; }
 .stats-row { padding: 8px 0; font-weight: 900; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .stats-row.winner { color: #ffe36e; background: linear-gradient(90deg, rgba(255, 227, 110, 0.12), transparent 70%); border-radius: 10px; margin: 2px -8px; padding-left: 8px; padding-right: 8px; }
@@ -756,6 +774,9 @@ body.touch-device.in-battle .touch-controls {
 .st-player i { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; }
 .st-player small { font-size: 10px; color: var(--muted); font-weight: 800; }
 .st-player em { font-style: normal; font-size: 11px; color: var(--muted); font-weight: 700; }
+.st-combo { white-space: nowrap; font-size: 12.5px; }
+.st-combo .mc-dmg { display: block; font-size: 9px; font-weight: 700; color: var(--muted); line-height: 1.2; }
+.stats-row.winner .mc-dmg { color: #ffecb0; opacity: 0.85; }
 .stats-time { text-align: right; font-size: 11px; color: var(--muted); margin-top: 8px; font-weight: 700; }
 .result-online-note { position: relative; z-index: 1; font-size: 13px; font-weight: 700; color: var(--muted); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 9px 14px; margin-bottom: 12px; text-align: center; line-height: 1.65; }
 .result-online-note.highlight { color: #ffe36e; background: rgba(255, 227, 110, 0.12); border-color: rgba(255, 227, 110, 0.32); }
@@ -781,6 +802,8 @@ body.touch-device.in-battle .touch-controls {
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
 @keyframes resultIn { from { opacity: 0; transform: translateY(26px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes bannerPop { from { opacity: 0; transform: rotate(-6deg) scale(1.7); } to { opacity: 1; transform: rotate(-6deg) scale(1); } }
+@keyframes awardIn { from { opacity: 0; transform: translateY(6px) scale(0.85); } to { opacity: 1; transform: none; } }
 @keyframes aurora {
   from { transform: translate3d(-2%, -1%, 0) scale(1); }
   to { transform: translate3d(2%, 2%, 0) scale(1.06); }
@@ -860,7 +883,13 @@ body.touch-device.in-battle .touch-controls {
   .result-winner-name { font-size: 24px; }
   .result-quote { font-size: 12.5px; }
   .result-stats { padding: 10px 10px; font-size: 12px; }
-  .stats-head, .stats-row { grid-template-columns: 1.7fr 0.5fr 0.5fr 0.7fr 0.85fr; gap: 3px; }
+  .stats-head, .stats-row { grid-template-columns: 1.45fr 0.4fr 0.4fr 0.52fr 0.72fr 0.72fr; gap: 2px; }
+  .stats-head { font-size: 9px; letter-spacing: 0; }
+  .stats-row { font-size: 11.5px; }
+  .st-player { gap: 4px; }
+  .st-player small { font-size: 9px; }
+  .st-combo { font-size: 10.5px; }
+  .st-combo .mc-dmg { font-size: 8px; }
   .st-player em { display: none; }
   .result-buttons #btn-rematch { flex-basis: 100%; }
   .result-buttons .btn { flex: 1 1 auto; }

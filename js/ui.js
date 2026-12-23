@@ -341,6 +341,22 @@
     if (SS.Sprites.mountPreviews) SS.Sprites.mountPreviews(document.getElementById('screen-online'));
   };
 
+  // ポーズ画面用：いま使っているキャラクターの技一覧を表示する
+  UI.renderPauseMoves = function (charId) {
+    const char = SS.CHAR_BY_ID && SS.CHAR_BY_ID[charId];
+    const list = document.getElementById('pause-moves');
+    const title = document.getElementById('pause-moves-title');
+    if (!char || !list) return;
+    if (title) {
+      title.innerHTML = '<span style="color:' + char.colors.main + '">' + esc(char.name) + '</span> のおぼえる技';
+    }
+    list.innerHTML = MOVE_ROWS.map(function (row) {
+      const m = char.moves[row[0]];
+      if (!m) return '';
+      return '<li><span class="mv-cond">' + row[1] + '<small>' + row[2] + '</small></span><span class="mv-name">' + esc(m.name || '') + '</span></li>';
+    }).join('');
+  };
+
   /* ---------------------------------------------------------
    *  リザルト
    * --------------------------------------------------------- */
@@ -369,17 +385,39 @@
       UI.drawResultPreview(preview, char.id);
     }
 
+    // 試合内容に応じた称号バッジ
+    const awardEl = document.getElementById('result-award');
+    if (awardEl) {
+      let award = '';
+      if (winner) {
+        const gs = game.settings || {};
+        const maxC = winner.maxCombo || 0;
+        const dealt = (r.dealt && r.dealt[winner.id]) || 0;
+        if (!gs.infiniteStocks && winner.falls === 0 && winner.kos >= (gs.stocks || 3)) award = '★ パーフェクト！';
+        else if (maxC >= 4) award = '★ コンボマスター！';
+        else if (dealt >= 250) award = '★ 大あばれ！';
+        else if ((game.matchTime || 0) <= 25) award = '★ 電光石火！';
+        else if (winner.kos >= 3) award = '★ 圧巻のキル数！';
+      }
+      awardEl.textContent = award;
+      awardEl.classList.toggle('hidden', !award);
+    }
+
     // スタッツ表
     const statsEl = document.getElementById('result-stats');
     if (statsEl) {
-      let html = '<div class="stats-head"><span>プレイヤー</span><span>KO</span><span>落下</span><span>残ストック</span><span>与ダメージ</span></div>';
+      let html = '<div class="stats-head"><span>プレイヤー</span><span>KO</span><span>落下</span><span>残機</span><span>最大コンボ</span><span>与ダメージ</span></div>';
       for (let i = 0; i < game.fighters.length; i++) {
         const f = game.fighters[i];
         const isWin = r.winner === i;
         const dmg = (r.dealt && r.dealt[i] != null) ? Math.round(r.dealt[i]) + '%' : '—';
+        const mc = f.maxCombo || 0;
+        const mcHtml = mc >= 2
+          ? (mc + ' HIT<small class="mc-dmg">' + Math.round(f.maxComboDamage || 0) + '%</small>')
+          : (mc === 1 ? '1 HIT' : '—');
         html += '<div class="stats-row' + (isWin ? ' winner' : '') + '">' +
           '<span class="st-player"><i style="background:' + f.char.colors.main + '"></i>' + esc(f.name) + (f.isCPU ? ' <small>Lv.' + f.level + '</small>' : '') + ' <em>' + esc(f.char.name) + '</em></span>' +
-          '<span>' + f.kos + '</span><span>' + f.falls + '</span><span>' + f.stocks + '</span><span>' + dmg + '</span></div>';
+          '<span>' + f.kos + '</span><span>' + f.falls + '</span><span>' + f.stocks + '</span><span class="st-combo">' + mcHtml + '</span><span>' + dmg + '</span></div>';
       }
       html += '<div class="stats-time">試合時間 ' + Math.floor((game.matchTime || 0) / 60) + ':' + ('0' + Math.floor((game.matchTime || 0) % 60)).slice(-2) + '</div>';
       statsEl.innerHTML = html;

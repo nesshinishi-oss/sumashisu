@@ -15,7 +15,7 @@
 
   const AudioSys = {
     ctx: null, master: null, sfxGain: null, musicGain: null, noiseBuf: null,
-    muted: false, bgmWanted: null, bgmMode: null, bgmTimer: null, bgmStep: 0, nextStepTime: 0,
+    muted: false, bgmWanted: null, bgmMode: null, bgmTimer: null, bgmStep: 0, nextStepTime: 0, tension: 0,
 
     init: function () {
       if (this.ctx) return true;
@@ -139,6 +139,13 @@
           T({ freq: heavy ? 150 : 210, to: 52, dur: heavy ? 0.22 : 0.12, type: 'sine', vol: heavy ? 0.5 : 0.3 });
           if (heavy) T({ freq: 720, to: 260, dur: 0.13, type: 'square', vol: 0.08, lowpass: 1400 });
           if (opt.armored) T({ freq: 1250, to: 900, dur: 0.15, type: 'square', vol: 0.08, lowpass: 2500 });
+          // コンボがつながるほど音階が上がる爽快音
+          if (opt.combo >= 2) {
+            const scale = ['C5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6', 'A6', 'C7'];
+            const note = scale[Math.min(scale.length - 1, opt.combo - 2)];
+            T({ freq: hz(note), dur: 0.11, type: 'triangle', vol: 0.12, delay: 0.012 });
+            T({ freq: hz(note) * 1.5, dur: 0.08, type: 'sine', vol: 0.055, delay: 0.03 });
+          }
           break;
         }
         case 'slam':
@@ -165,10 +172,23 @@
         case 'land': N({ filter: 'lowpass', freq: 420, toFreq: 160, dur: 0.06, vol: 0.12 }); break;
         case 'ko':
           N({ filter: 'lowpass', freq: 3200, toFreq: 80, dur: 0.65, vol: 0.5 });
+          N({ filter: 'highpass', freq: 4200, dur: 0.28, vol: 0.16, delay: 0.01 });
           T({ freq: 180, to: 36, dur: 0.7, type: 'sawtooth', vol: 0.35, lowpass: 500 });
+          T({ freq: 300, to: 40, dur: 0.55, type: 'sine', vol: 0.42, delay: 0.015 });
           T({ freq: 880, to: 1760, dur: 0.3, type: 'square', vol: 0.08, delay: 0.02, lowpass: 2200 });
           break;
-        case 'countdown': T({ freq: 660, dur: 0.14, type: 'square', vol: 0.12, lowpass: 2000 }); break;
+        case 'countdown': {
+          // 「3・2・1」と上がっていくカウント音
+          const n = opt.n || 1;
+          const f = 480 + (3 - Math.min(3, Math.max(1, n))) * 130;
+          T({ freq: f, dur: 0.14, type: 'square', vol: 0.12, lowpass: 2000 });
+          T({ freq: f * 2, dur: 0.1, type: 'sine', vol: 0.045, delay: 0.01 });
+          break;
+        }
+        case 'gameover':
+          N({ filter: 'lowpass', freq: 1800, toFreq: 90, dur: 0.55, vol: 0.32 });
+          T({ freq: 98, to: 49, dur: 0.55, type: 'sine', vol: 0.34 });
+          break;
         case 'go':
           T({ freq: 990, dur: 0.4, type: 'square', vol: 0.13, lowpass: 2400 });
           T({ freq: 1320, dur: 0.4, type: 'triangle', vol: 0.12 });
@@ -193,6 +213,7 @@
     /* ---------- BGM ---------- */
     startBgm: function (mode) {
       this.bgmWanted = mode || 'battle';
+      if (this.bgmWanted !== 'battle') this.tension = 0;
       if (!this.ctx) return;
       if (this.muted) return;
       if (this.bgmMode !== this.bgmWanted) {
@@ -203,9 +224,15 @@
       this._startScheduler();
     },
 
+    // 試合終盤（残り1機など）の緊迫感を演出する音楽レイヤー
+    setTension: function (level) {
+      this.tension = level ? 1 : 0;
+    },
+
     stopBgm: function () {
       this.bgmWanted = null;
       this.bgmMode = null;
+      this.tension = 0;
       this._stopScheduler();
     },
 
@@ -273,7 +300,10 @@
         }
         const pat = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 2];
         if (s % 2 === 0) this._mtone(hz(ch[pat[s]]) * 2, t, stepDur * 1.8, 'triangle', 0.055);
+        if (s === 0) this._mtone(hz(ch[0]) / 2, t, stepDur * 10, 'sine', 0.065);
         if (s === 4 || s === 12) this._mnoise(t, 0.04, 0.025, 6500, 'highpass');
+        if (s === 2 || s === 10) this._mnoise(t, 0.025, 0.014, 7500, 'highpass');
+        if (s === 8) this._mtone(hz(ch[2]) * 2, t, stepDur * 3.2, 'sine', 0.028, null);
         return;
       }
       // バトル：Am → F → C → G の疾走感あるループ
@@ -283,32 +313,48 @@
       const s = step % 16;
       const root = roots[bar][0], rootHi = roots[bar][1];
       const ch = chords[bar];
+      const hot = !!this.tension;
       // ベース
       const bassPat = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0];
       if (bassPat[s]) this._mtone(hz(root), t, stepDur * 1.6, 'triangle', 0.17);
       if (s === 8) this._mtone(hz(root), t, stepDur * 3, 'triangle', 0.14);
+      if (hot && (s === 2 || s === 10 || s === 14)) this._mtone(hz(root), t, stepDur * 1.1, 'square', 0.055, null);
       // キック・スネア・ハット
       if (s === 0 || s === 6 || s === 8 || s === 11) {
         this._mtone(150, t, 0.11, 'sine', 0.22, 44);
+      }
+      if (hot && (s === 2 || s === 10 || s === 14)) {
+        this._mtone(140, t, 0.09, 'sine', 0.16, 48);
       }
       if (s === 4 || s === 12) {
         this._mnoise(t, 0.11, 0.14, 1600, 'bandpass');
         this._mtone(190, t, 0.07, 'triangle', 0.07, 120);
       }
+      if (s === 0) this._mnoise(t, 0.28, 0.07, 5200, 'bandpass');
       if (s % 2 === 0) this._mnoise(t, 0.035, s % 4 === 2 ? 0.045 : 0.03, 7000, 'highpass');
+      if (hot && s % 2 === 1) this._mnoise(t, 0.024, 0.02, 8200, 'highpass');
       // アルペジオ
       const arp = [0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 1, 2, 1, 0, 2];
-      if (s % 1 === 0) {
-        this._mtone(hz(ch[arp[s]]) * 2, t, stepDur * 1.2, 'square', 0.038);
-      }
+      this._mtone(hz(ch[arp[s]]) * 2, t, stepDur * 1.2, 'square', 0.038);
+      if (hot) this._mtone(hz(ch[arp[s]]) * 4, t, stepDur * 0.9, 'triangle', 0.032);
       // リード（2小節フレーズ）
       const melodyA = ['E5', 0, 'D5', 'E5', 'A5', 0, 'G5', 'E5', 'D5', 0, 'C5', 'D5', 'E5', 0, 0, 0];
       const melodyB = ['C5', 0, 'D5', 'E5', 'G5', 0, 'E5', 'D5', 'C5', 0, 'B4', 'C5', 'D5', 0, 0, 0];
       const melody = (Math.floor(step / 16) % 4 < 2) ? melodyA : melodyB;
       const note = melody[s];
-      if (note) this._mtone(hz(note), t, stepDur * 2.2, 'sawtooth', 0.045, null);
+      if (note) {
+        this._mtone(hz(note), t, stepDur * 2.2, 'sawtooth', 0.045, null);
+        if (hot) this._mtone(hz(note) * 0.5, t, stepDur * 2.2, 'triangle', 0.06, null);
+      }
+      // 終盤は駆け上がるリードを追加
+      if (hot && (s === 0 || s === 4 || s === 8 || s === 12)) {
+        const top = bar === 3 ? 'E6' : (bar === 2 ? 'G5' : (bar === 1 ? 'C6' : 'A5'));
+        this._mtone(hz(top), t, stepDur * 3.2, 'triangle', 0.05, hz(top) * 1.5);
+      }
       // 4小節ごとにフィルイン
       if (step % 64 === 62) this._mnoise(t, 0.12, 0.09, 2200, 'bandpass');
+      if (s === 14 && hot) this._mnoise(t, 0.07, 0.07, 2600, 'bandpass');
+      if (s === 15) this._mnoise(t, 0.09, 0.05, 6800, 'highpass');
     }
   };
 

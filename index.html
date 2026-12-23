@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261222e">
+  <link rel="stylesheet" href="css/style.css?v=20261222f">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -267,6 +267,7 @@
               <div class="result-label">WINNER</div>
               <div id="result-winner-name" class="result-winner-name"></div>
               <div id="result-winner-char" class="result-winner-char"></div>
+              <div id="result-award" class="result-award hidden"></div>
               <div id="result-quote" class="result-quote"></div>
             </div>
           </div>
@@ -295,30 +296,34 @@
           <span><b>A</b> 左</span><span><b>D</b> 右</span><span><b>S</b> ジャンプ</span>
           <span><b>J</b> 攻撃1</span><span><b>K</b> 攻撃2</span><span><b>L</b> 復帰技</span>
         </div>
+        <div class="pause-moves">
+          <h3 id="pause-moves-title">おぼえる技</h3>
+          <ul id="pause-moves" class="move-list"></ul>
+        </div>
       </div>
     </div>
 
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261222e"></script>
-  <script src="js/characters2.js?v=20261222e"></script>
-  <script src="js/game.js?v=20261222e"></script>
-  <script src="js/ai.js?v=20261222e"></script>
-  <script src="js/input.js?v=20261222e"></script>
-  <script src="js/audio.js?v=20261222e"></script>
-  <script src="js/sprites.js?v=20261222e"></script>
-  <script src="js/sprites2.js?v=20261222e"></script>
-  <script src="js/sprites3.js?v=20261222e"></script>
-  <script src="js/sprites4.js?v=20261222e"></script>
-  <script src="js/sprites5.js?v=20261222e"></script>
-  <script src="js/sprites6.js?v=20261222e"></script>
-  <script src="js/sprites7.js?v=20261222e"></script>
-  <script src="js/render.js?v=20261222e"></script>
-  <script src="js/vendor/peerjs.min.js?v=20261222e"></script>
-  <script src="js/net.js?v=20261222e"></script>
-  <script src="js/p2p.js?v=20261222e"></script>
-  <script src="js/ui.js?v=20261222e"></script>
-  <script src="js/app.js?v=20261222e"></script>
+  <script src="js/characters.js?v=20261222f"></script>
+  <script src="js/characters2.js?v=20261222f"></script>
+  <script src="js/game.js?v=20261222f"></script>
+  <script src="js/ai.js?v=20261222f"></script>
+  <script src="js/input.js?v=20261222f"></script>
+  <script src="js/audio.js?v=20261222f"></script>
+  <script src="js/sprites.js?v=20261222f"></script>
+  <script src="js/sprites2.js?v=20261222f"></script>
+  <script src="js/sprites3.js?v=20261222f"></script>
+  <script src="js/sprites4.js?v=20261222f"></script>
+  <script src="js/sprites5.js?v=20261222f"></script>
+  <script src="js/sprites6.js?v=20261222f"></script>
+  <script src="js/sprites7.js?v=20261222f"></script>
+  <script src="js/render.js?v=20261222f"></script>
+  <script src="js/vendor/peerjs.min.js?v=20261222f"></script>
+  <script src="js/net.js?v=20261222f"></script>
+  <script src="js/p2p.js?v=20261222f"></script>
+  <script src="js/ui.js?v=20261222f"></script>
+  <script src="js/app.js?v=20261222f"></script>
 </body>
 </html>

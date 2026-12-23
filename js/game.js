@@ -109,6 +109,7 @@
       this.shake = 0;
       this.shakeX = 0;
       this.shakeY = 0;
+      this.hitFreeze = 0;
       this.overAt = 0;
       this.onEvent = opts.onEvent || null;
       this.lastSnapshotAt = 0;
@@ -134,6 +135,7 @@
         dead: false, eliminated: false, respawnTimer: 0,
         landLag: 0, hitFlash: 0,
         comboBy: -1, comboCount: 0, comboDamage: 0, comboTimer: 0,
+        maxCombo: 0, maxComboDamage: 0,
         kos: 0, falls: 0, lastHitBy: -1,
         status: makeStatus(),
         dotAcc: 0,
@@ -188,6 +190,13 @@
 
       if (this.phase === 'over') {
         this.updateFx(dt);
+        return this.events;
+      }
+
+      // グローバルヒットストップ（強打・KO時に一瞬だけ時を止めて手応えを出す）
+      if (this.hitFreeze > 0) {
+        this.hitFreeze = Math.max(0, this.hitFreeze - dt);
+        this.updateFx(dt * 0.2);
         return this.events;
       }
 
@@ -778,6 +787,7 @@
       });
       this.flash = Math.max(this.flash, 0.55);
       this.shake = Math.max(this.shake, 20);
+      this.hitFreeze = Math.max(this.hitFreeze, 0.12);
     }
 
     respawn(f) {
@@ -855,7 +865,7 @@
         if (hit.status2) this.applyStatus(attacker, victim, hit.status2);
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
-          heavy: false, dir: dirSign, armored: false, kb: 0
+          heavy: false, dir: dirSign, armored: false, kb: 0, combo: 0
         });
         return true;
       }
@@ -863,11 +873,12 @@
       if (armored) {
         victim.hitstop = Math.max(victim.hitstop, 0.035);
         if (!meta.projectile) attacker.hitstop = Math.max(attacker.hitstop, 0.03);
+        this.hitFreeze = Math.max(this.hitFreeze, 0.028);
         victim.vx += dirSign * 50;
         victim.comboCount = 0; victim.comboDamage = 0; victim.comboBy = -1; victim.comboTimer = 0;
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
-          heavy: dmg >= 12, dir: dirSign, armored: true
+          heavy: dmg >= 12, dir: dirSign, armored: true, combo: 0
         });
         return true;
       }
@@ -880,6 +891,11 @@
         victim.comboCount = 1;
         victim.comboDamage = dmg;
         victim.comboBy = attacker.id;
+      }
+      // 最大コンボ記録（リザルト画面のスタッツ用）
+      if (attacker !== victim) {
+        if (victim.comboCount > (attacker.maxCombo || 0)) attacker.maxCombo = victim.comboCount;
+        if (victim.comboDamage > (attacker.maxComboDamage || 0)) attacker.maxComboDamage = victim.comboDamage;
       }
 
       const weightFactor = 100 / victim.char.stats.weight;
@@ -913,9 +929,18 @@
       victim.hitstop = Math.max(victim.hitstop, hs);
       if (!meta.projectile) attacker.hitstop = Math.max(attacker.hitstop, hs * 0.62);
 
+      // 全体ヒットストップ: 軽い技は短く、強打・高コンボほど長く溜める
+      if (!noLaunch) {
+        const freeze = (meta.projectile ? 0.018 : 0.028) +
+          clamp((kb - 300) / 7000, 0, 0.05) +
+          Math.min(0.025, Math.max(0, victim.comboCount - 1) * 0.004);
+        this.hitFreeze = Math.max(this.hitFreeze, Math.min(0.085, freeze));
+      }
+
       this.emit({
         type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
-        heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb)
+        heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb),
+        combo: victim.comboCount || 1
       });
       return true;
     }
@@ -1266,11 +1291,22 @@
           if (ev.heavy) this.flash = Math.max(this.flash, 0.12);
           const col = ev.armored ? '#ffe36e' : (SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffffff');
           this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored);
+          if (ev.combo >= 2) {
+            this.vfx.push({
+              type: 'combo', x: ev.x, y: ev.y - 72 - Math.min(26, (ev.combo - 2) * 5), n: ev.combo, color: col,
+              t: 0, dur: 0.62
+            });
+          }
         } else if (ev.type === 'ko') {
           this.flash = Math.max(this.flash, 0.55);
           this.shake = Math.max(this.shake, 20);
           const col = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.main : '#ff5c8a';
           this.vfx.push({ type: 'ko', x: ev.x, y: ev.y, side: ev.side, color: col, t: 0, dur: 0.95 });
+          this.vfx.push({
+            type: 'koBanner', x: ev.x, y: ev.y, side: ev.side, color: col,
+            charId: ev.c, eliminated: !!ev.eliminated, stocks: ev.stocks,
+            t: 0, dur: 1.4
+          });
           for (let k = 0; k < 26; k++) {
             const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 380;
             this.particles.push({
@@ -1381,7 +1417,8 @@
         jl: f.jumpsLeft, ru: f.recoveryUsed ? 1 : 0, au: f.airSpecialUsed ? 1 : 0,
         inv: r2(f.invuln), hf: r2(f.hitFlash), lg: r2(f.landLag),
         cc: f.comboCount, cb: f.comboBy, cd: f.comboDamage, ct: r2(f.comboTimer),
-        rt: r2(f.respawnTimer), el: f.eliminated ? 1 : 0, ko: f.kos,
+        mcb: f.maxCombo || 0, mcd: r1(f.maxComboDamage || 0),
+        rt: r2(f.respawnTimer), el: f.eliminated ? 1 : 0, ko: f.kos, fa: f.falls,
         hs: r2(f.hitstun),
         sf: f.status ? {
           bu: r2(f.status.burn), bd: r2(f.status.burnDps), po: r2(f.status.poison), pd: r2(f.status.poisonDps),
@@ -1402,7 +1439,7 @@
       });
       return {
         f: this.frame, ph: this.phase, cd: r2(this.countdown), w: this.winner,
-        tm: r2(this.matchTime), fs: this.fighters.map(packF),
+        tm: r2(this.matchTime), fz: r2(this.hitFreeze || 0), fs: this.fighters.map(packF),
         ps: this.projectiles.map(packP), ev: this.events || []
       };
     }
@@ -1418,6 +1455,8 @@
         fxDt = elapsed > 0 ? Math.min(0.25, elapsed) : TICK;
       }
       this._lastSnapshotFxAt = nowMs;
+      // ホスト側がヒットストップ中ならゲスト側の演出も同じくらい止めて手触りを揃える
+      if (s.fz && s.fz > 0) fxDt *= 0.2;
       this.updateFx(fxDt);
       this.phase = s.ph;
       this.countdown = s.cd;
@@ -1451,7 +1490,8 @@
         f.jumpsLeft = d.jl; f.recoveryUsed = !!d.ru; f.airSpecialUsed = !!d.au;
         f.invuln = d.inv; f.hitFlash = d.hf; f.landLag = d.lg;
         f.comboCount = d.cc; f.comboBy = d.cb; f.comboDamage = d.cd; f.comboTimer = d.ct;
-        f.respawnTimer = d.rt; f.eliminated = !!d.el; f.kos = d.ko;
+        f.maxCombo = d.mcb || 0; f.maxComboDamage = d.mcd || 0;
+        f.respawnTimer = d.rt; f.eliminated = !!d.el; f.kos = d.ko; f.falls = d.fa || 0;
         f.hitstun = d.hs;
         if (d.sf && f.status) {
           f.status.burn = d.sf.bu || 0; f.status.burnDps = d.sf.bd || 0;
