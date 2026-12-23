@@ -155,6 +155,9 @@
         this.drawShadow(ctx, f);
       }
 
+      // ドロップアイテム（ステージ上に落ちてくる強化アイテム）
+      if (game.items && game.items.length) this.drawItems(ctx, game, time);
+
       // 飛び道具（背面のもの：衝撃波）
       for (let i = 0; i < game.projectiles.length; i++) {
         const p = game.projectiles[i];
@@ -255,6 +258,160 @@
       ctx.ellipse(f.x, S.y + 1, 32 * (0.55 + 0.45 * k), 7 * (0.5 + 0.5 * k), 0, 0, TAU);
       ctx.fill();
       ctx.restore();
+    }
+
+    /* ---------------- ドロップアイテム ---------------- */
+    drawItems(ctx, game, time) {
+      const COL = {
+        heal: { main: '#ff8fab', glow: '#ffd6e0', dark: '#c93a63' },
+        star: { main: '#ffe36e', glow: '#fff6c9', dark: '#c99518' },
+        speed: { main: '#6fe3ff', glow: '#d6f8ff', dark: '#1f8fb5' },
+        power: { main: '#ff7a9c', glow: '#ffd0dc', dark: '#b8325b' }
+      };
+      for (let i = 0; i < game.items.length; i++) {
+        const it = game.items[i];
+        const c = COL[it.kind] || COL.heal;
+        const bob = it.landed ? Math.sin(time * 3.2 + (it.phase || 0)) * 5 : 0;
+        const x = it.x, y = it.y + bob;
+        // 寿命が近いと点滅
+        const remain = 12.0 - (it.age || 0);
+        let alpha = 1;
+        if (remain < 3.0) alpha = 0.45 + 0.55 * Math.abs(Math.sin(time * 12 + (it.phase || 0)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        // 落下中の光の筋
+        if (!it.landed) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createLinearGradient(0, -58, 0, 6);
+          g.addColorStop(0, hexA(c.main, 0));
+          g.addColorStop(1, hexA(c.glow, 0.55));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(-8, -58); ctx.lineTo(8, -58); ctx.lineTo(16, 6); ctx.lineTo(-16, 6); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        // ふわっとした光
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.82 + 0.18 * Math.sin(time * 5 + (it.phase || 0));
+        const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, 42 * pulse);
+        rg.addColorStop(0, hexA(c.glow, 0.5));
+        rg.addColorStop(0.5, hexA(c.main, 0.24));
+        rg.addColorStop(1, hexA(c.main, 0));
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(0, 0, 42 * pulse, 0, TAU); ctx.fill();
+        ctx.restore();
+        // ガラス風の丸い器
+        ctx.fillStyle = 'rgba(18,10,48,0.72)';
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, TAU); ctx.fill();
+        ctx.strokeStyle = hexA(c.main, 0.95); ctx.lineWidth = 2.6; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(-4, -4, 14, -2.5, -1.1); ctx.stroke();
+        // 中身のアイコン
+        if (it.kind === 'heal') {
+          ctx.fillStyle = c.main;
+          ctx.beginPath(); ctx.arc(0, 3, 11, 0, TAU); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-1, -7); ctx.quadraticCurveTo(10, -11, 12, -1); ctx.quadraticCurveTo(3, -1, -1, -7); ctx.fill();
+          ctx.fillStyle = c.glow;
+          ctx.beginPath(); ctx.arc(-3.5, 0, 3.4, 0, TAU); ctx.fill();
+          ctx.strokeStyle = '#5ec98a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(2, -8); ctx.quadraticCurveTo(7, -15, 13, -12); ctx.stroke();
+        } else if (it.kind === 'star') {
+          const sc = 0.9 + 0.08 * Math.sin(time * 7 + (it.phase || 0));
+          ctx.save(); ctx.scale(sc, sc); ctx.rotate(Math.sin(time * 2.4 + (it.phase || 0)) * 0.22);
+          starPath(ctx, 0, 1, 14, 6, 5, 0);
+          ctx.fillStyle = c.main; ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(-3, -3, 2.6, 0, TAU); ctx.fill();
+          ctx.restore();
+        } else if (it.kind === 'speed') {
+          ctx.fillStyle = c.main;
+          ctx.beginPath();
+          ctx.moveTo(3, -15); ctx.lineTo(-9, 2); ctx.lineTo(-1, 2); ctx.lineTo(-4, 15);
+          ctx.lineTo(10, -3); ctx.lineTo(2, -3); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = c.glow; ctx.lineWidth = 1.5; ctx.stroke();
+        } else {
+          ctx.fillStyle = c.main;
+          rr(ctx, -10, -10, 20, 20, 7); ctx.fill();
+          ctx.strokeStyle = c.glow; ctx.lineWidth = 1.6; ctx.stroke();
+          ctx.strokeStyle = c.dark; ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-5, -3); ctx.lineTo(-5, 3);
+          ctx.moveTo(0, -5); ctx.lineTo(0, 3);
+          ctx.moveTo(5, -3); ctx.lineTo(5, 3);
+          ctx.stroke();
+        }
+        // 周囲を回る小さなキラキラ
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 3; k++) {
+          const a = time * 2.2 + k * TAU / 3 + (it.phase || 0);
+          const rx = Math.cos(a) * 30, ry = Math.sin(a) * 14 - 4;
+          ctx.fillStyle = hexA(k === 0 ? '#ffffff' : c.glow, 0.65);
+          ctx.beginPath(); ctx.arc(rx, ry, 2.2, 0, TAU); ctx.fill();
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+    }
+
+    // 強化アイテムの効果中オーラ（背面）
+    drawBuffFx(ctx, f, time, front) {
+      if (front || f.dead) return;
+      const cx = f.x, cy = f.y - f.char.stats.height * CHAR_SCALE * 0.5;
+      const h = f.char.stats.height * CHAR_SCALE;
+      if (f.star > 0) {
+        // むてき: 金色のバリアと回る星
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.87 + 0.13 * Math.sin(time * 8 + f.id);
+        const rad = 62 * pulse;
+        const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, rad);
+        g.addColorStop(0, 'rgba(255,246,200,0.28)');
+        g.addColorStop(0.55, 'rgba(255,210,90,0.2)');
+        g.addColorStop(1, 'rgba(255,190,60,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,236,150,' + (0.55 + 0.3 * Math.sin(time * 10 + f.id)).toFixed(2) + ')';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath(); ctx.ellipse(cx, cy, 46, h * 0.62, 0, time * 2.2, time * 2.2 + TAU); ctx.stroke();
+        ctx.setLineDash([]);
+        for (let k = 0; k < 3; k++) {
+          const a = time * 2.8 + k * TAU / 3 + f.id;
+          const sx = cx + Math.cos(a) * 46, sy = cy + Math.sin(a) * h * 0.32;
+          starPath(ctx, sx, sy, 7, 3, 4, a * 2);
+          ctx.fillStyle = 'rgba(255,246,201,0.92)'; ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (f.power > 0) {
+        // パワーアップ: 赤金のオーラ
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rad = 50 + Math.sin(time * 14 + f.id) * 4;
+        const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rad);
+        g.addColorStop(0, 'rgba(255,220,180,0.22)');
+        g.addColorStop(0.5, 'rgba(255,110,130,0.24)');
+        g.addColorStop(1, 'rgba(255,90,120,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      if (f.haste > 0) {
+        // スピードアップ: 水色の残像ライン
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 3; k++) {
+          const ph = (time * 3.4 + k / 3) % 1;
+          const ly = f.y - 14 - ph * h * 0.95;
+          const lx = cx - f.facing * (30 + ph * 22);
+          ctx.strokeStyle = 'rgba(140,238,255,' + (0.55 * (1 - ph)).toFixed(2) + ')';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - f.facing * 24, ly + 4); ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // HUD用のキャラアイコン（毎フレーム描き直さず、キャラ・向きごとにキャッシュ）
@@ -465,6 +622,9 @@
       if (f.state === 'attack' && f.move) {
         this.drawAttackFx(ctx, f, time, col, info, false);
       }
+
+      // アイテム効果中のオーラ
+      this.drawBuffFx(ctx, f, time, false);
 
       // 状態異常の背面オーラ
       this.drawStatusFx(ctx, f, time, false);
@@ -1115,6 +1275,48 @@
           starPath(ctx, Math.cos(a) * d, Math.sin(a) * d, 5 * sp + 1.5, 2, 4, a);
           ctx.fillStyle = hexA('#fff6c9', sp * 0.9); ctx.fill();
         }
+      } else if (v.type === 'clash') {
+        // 攻撃同士がぶつかったときの「CLASH!!」演出
+        const pop = k < 0.2 ? easeOutBack(k / 0.2) : 1;
+        const fade = k > 0.62 ? (1 - k) / 0.38 : 1;
+        ctx.translate(v.x, v.y - 34 - easeOut(k) * 16);
+        ctx.scale(pop, pop);
+        ctx.rotate(-0.06);
+        ctx.globalAlpha = fade;
+        ctx.globalCompositeOperation = 'lighter';
+        const sp = 1 - k;
+        for (let i = 0; i < 8; i++) {
+          const a = i * TAU / 8 + k * 0.5;
+          const r0 = 46 + easeOut(k) * 30, r1 = r0 + 44 * sp + 10;
+          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : '#ffe36e', sp * 0.75);
+          ctx.lineWidth = 4 * sp + 1; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.62);
+          ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.62);
+          ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.font = '900 54px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(22,10,56,0.92)';
+        ctx.strokeText('CLASH!!', 0, 0);
+        const cg = ctx.createLinearGradient(-110, -28, 110, 28);
+        cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.42, '#ffe36e'); cg.addColorStop(0.72, '#9df3ff'); cg.addColorStop(1, '#ff9dc0');
+        ctx.fillStyle = cg; ctx.fillText('CLASH!!', 0, 0);
+      } else if (v.type === 'itemText') {
+        // アイテム取得時のテロップ
+        const rise = easeOut(k) * 46;
+        const pop = k < 0.18 ? easeOutBack(k / 0.18) : 1;
+        const fade = k > 0.72 ? (1 - k) / 0.28 : 1;
+        ctx.translate(v.x, v.y - rise);
+        ctx.scale(pop, pop);
+        ctx.globalAlpha = fade;
+        ctx.font = '900 28px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(20,10,48,0.92)';
+        ctx.strokeText(v.text || '', 0, 0);
+        ctx.fillStyle = v.color || '#ffe36e';
+        ctx.fillText(v.text || '', 0, 0);
       } else if (v.type === 'ring') {
         ctx.translate(v.x, v.y);
         ctx.globalCompositeOperation = 'lighter';
@@ -1459,6 +1661,37 @@
           ctx.fillText(pick[1], side === 0 ? bx + 9 : bx - 9, y + 65);
           ctx.restore();
         }
+      }
+
+      // アイテム効果の残り時間バッジ（パネル内側の下に並べる）
+      if (!f.dead && (f.star > 0 || f.power > 0 || f.haste > 0)) {
+        const buffs = [];
+        if (f.star > 0) buffs.push(['★', 'むてき', '#ffe36e', f.star, 4.5]);
+        if (f.power > 0) buffs.push(['✦', 'パワー', '#ff8fab', f.power, 8.0]);
+        if (f.haste > 0) buffs.push(['↯', 'スピード', '#6fe3ff', f.haste, 8.0]);
+        ctx.save();
+        ctx.textBaseline = 'middle';
+        let bx = side === 0 ? x + w - 10 : x + 10;
+        const by = y + h + 18;
+        for (let bi = 0; bi < buffs.length; bi++) {
+          const b = buffs[bi];
+          const label = b[0] + ' ' + b[1] + ' ' + Math.ceil(b[3]) + 's';
+          ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+          const twd = ctx.measureText(label).width + 18;
+          const rx = side === 0 ? bx - twd : bx;
+          ctx.fillStyle = 'rgba(16,10,44,0.8)';
+          rr(ctx, rx, by - 11, twd, 22, 11); ctx.fill();
+          ctx.strokeStyle = b[2]; ctx.lineWidth = 1.4; ctx.stroke();
+          // 残り時間のゲージ
+          const ratio = clamp(b[3] / b[4], 0, 1);
+          ctx.fillStyle = hexA(b[2], 0.28);
+          rr(ctx, rx + 3, by - 1, (twd - 6) * ratio, 3, 1.5); ctx.fill();
+          ctx.fillStyle = b[2];
+          ctx.textAlign = 'center';
+          ctx.fillText(label, rx + twd / 2, by - 1);
+          if (side === 0) bx -= twd + 6; else bx += twd + 6;
+        }
+        ctx.restore();
       }
 
       // ダメージ％

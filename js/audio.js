@@ -165,6 +165,32 @@
           T({ freq: 880, dur: 0.18, type: 'square', vol: 0.09, lowpass: 2600 });
           T({ freq: 1320, dur: 0.14, type: 'square', vol: 0.06, delay: 0.02, lowpass: 3000 });
           break;
+        case 'clash':
+          // 刃と刃がぶつかる金属音
+          N({ filter: 'bandpass', freq: 3200, toFreq: 1400, dur: 0.16, vol: 0.3, q: 2.2 });
+          T({ freq: 1760, to: 880, dur: 0.22, type: 'square', vol: 0.12, lowpass: 3600 });
+          T({ freq: 2637, to: 1320, dur: 0.26, type: 'triangle', vol: 0.1, delay: 0.012 });
+          T({ freq: 150, to: 70, dur: 0.16, type: 'sine', vol: 0.22 });
+          break;
+        case 'starBlock':
+          T({ freq: 1560, to: 2080, dur: 0.12, type: 'triangle', vol: 0.14 });
+          T({ freq: 2340, dur: 0.16, type: 'sine', vol: 0.09, delay: 0.02 });
+          break;
+        case 'itemPickup': {
+          const high = opt && opt.kind === 'star';
+          const notes = high ? ['E5', 'G#5', 'B5', 'E6'] : ['C5', 'E5', 'G5', 'C6'];
+          for (let i = 0; i < notes.length; i++) {
+            T({ freq: hz(notes[i]), dur: 0.14, type: 'triangle', vol: 0.13, delay: i * 0.045 });
+          }
+          T({ freq: hz(high ? 'E4' : 'C4'), dur: 0.2, type: 'sine', vol: 0.07, delay: 0.03 });
+          break;
+        }
+        case 'itemLand':
+          T({ freq: 520, to: 700, dur: 0.08, type: 'triangle', vol: 0.08 });
+          break;
+        case 'itemGone':
+          T({ freq: 420, to: 240, dur: 0.12, type: 'sine', vol: 0.06 });
+          break;
         case 'teleport':
           for (let i = 0; i < 5; i++) T({ freq: 700 + i * 280, dur: 0.08, type: 'sine', vol: 0.1, delay: i * 0.025 });
           N({ filter: 'highpass', freq: 2200, dur: 0.2, vol: 0.08 });

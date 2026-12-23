@@ -22,6 +22,29 @@
   const COMBAT = { damageScale: 0.75, hitstunScale: 0.6 };
   // コンボ猶予: ひるみが解けたあとも、この時間内なら同じ相手の追撃をコンボとして数える
   const COMBO = { grace: 0.65 };
+  // ドロップアイテム: 一定時間ごとにステージへ降ってくる強化アイテム
+  const ITEM = {
+    firstAt: 6.5,
+    intervalMin: 11.5,
+    intervalMax: 15.5,
+    max: 2,
+    fallGravity: 900,
+    maxFall: 620,
+    lifetime: 12.0,
+    heal: 40,
+    starTime: 4.5,
+    hasteTime: 8.0,
+    hasteMul: 1.24,
+    powerTime: 8.0,
+    powerMul: 1.22
+  };
+  const ITEM_KINDS = ['heal', 'star', 'speed', 'power'];
+  const ITEM_INFO = {
+    heal: { name: 'もも', label: 'かいふく！', color: '#7dffb0', glow: '#d8ffe8' },
+    star: { name: 'スター', label: 'むてき！', color: '#ffe36e', glow: '#fff6c9' },
+    speed: { name: 'いなずま', label: 'スピードアップ！', color: '#6fe3ff', glow: '#d6f8ff' },
+    power: { name: 'グローブ', label: 'パワーアップ！', color: '#ff7a9c', glow: '#ffd0dc' }
+  };
   // 技の系統ごとの補正（dmg: ダメージ倍率 / kb: ふっとばし倍率）
   const ATTACK_TUNING = {
     normal: { dmg: 1, kb: 1 },
@@ -96,6 +119,10 @@
       this.settings = { stocks: 3, infiniteStocks: !!opts.infiniteStocks, countdown: opts.countdown != null ? opts.countdown : 3.2 };
       this.fighters = (opts.players || []).map((p, i) => this.makeFighter(p, i));
       this.projectiles = [];
+      this.items = [];
+      this.nextItemId = 1;
+      this.itemTimer = 0;
+      this.nextItemAt = ITEM.firstAt + Math.random() * 1.5;
       this.vfx = [];
       this.particles = [];
       this.events = [];
@@ -138,6 +165,7 @@
         landLag: 0, hitFlash: 0,
         comboBy: -1, comboCount: 0, comboDamage: 0, comboTimer: 0,
         maxCombo: 0, maxComboDamage: 0,
+        haste: 0, power: 0, star: 0,
         kos: 0, falls: 0, lastHitBy: -1,
         status: makeStatus(),
         dotAcc: 0,
@@ -226,32 +254,73 @@
       }
 
       // Pass B: 近接攻撃の判定（同時処理で相打ち対応）
-      const pending = [];
-      for (let i = 0; i < this.fighters.length; i++) {
-        const a = this.fighters[i];
-        if (a.dead || a.state !== 'attack' || !a.move) continue;
-        const opp = this.other(a);
-        if (!opp || opp.dead) continue;
-        const list = this.activeHitboxes(a);
-        for (let h = 0; h < list.length; h++) pending.push({ a: a, hb: list[h] });
+      // お互いの攻撃判定がぶつかったら「クラッシュ」で相殺して弾き合う
+      let clashed = false;
+      const c0 = this.fighters[0], c1 = this.fighters[1];
+      if (c0 && c1 && !c0.dead && !c1.dead &&
+          c0.state === 'attack' && c0.move && c1.state === 'attack' && c1.move &&
+          !this.armorActive(c0) && !this.armorActive(c1)) {
+        const h0 = this.activeHitboxes(c0);
+        const h1 = this.activeHitboxes(c1);
+        let clashPos = null;
+        for (let i = 0; i < h0.length && !clashPos; i++) {
+          const A = h0[i];
+          for (let j = 0; j < h1.length; j++) {
+            const B = h1[j];
+            if (Math.abs(A.cx - B.cx) <= (A.w + B.w) * 0.5 &&
+                Math.abs(A.cy - B.cy) <= (A.h + B.h) * 0.5) {
+              clashPos = { x: (A.cx + B.cx) * 0.5, y: (A.cy + B.cy) * 0.5 };
+              break;
+            }
+          }
+        }
+        if (clashPos) {
+          clashed = true;
+          for (let i = 0; i < 2; i++) {
+            const f = this.fighters[i];
+            const dir = f.x <= this.other(f).x ? -1 : 1;
+            f.state = 'free'; f.stateT = 0; f.move = null; f.moveKey = null;
+            f.hitGroups = {}; f.moveEvIdx = 0; f.moveVelIdx = 0; f.moveSpIdx = 0; f.landLag = 0;
+            f.vx = dir * 270;
+            if (!f.grounded) f.vy = Math.min(f.vy, -140);
+            f.hitstop = Math.max(f.hitstop || 0, 0.05);
+          }
+          this.hitFreeze = Math.max(this.hitFreeze, 0.05);
+          this.shake = Math.max(this.shake, 8);
+          this.emit({ type: 'clash', x: clashPos.x, y: clashPos.y, c: c0.charId, c2: c1.charId });
+        }
       }
-      for (let k = 0; k < pending.length; k++) {
-        const a = pending[k].a, hb = pending[k].hb;
-        const opp = this.other(a);
-        if (!opp || opp.dead) continue;
-        if (a.hitGroups[hb.group]) continue;
-        if (this.overlapFighter(hb, opp)) {
-          a.hitGroups[hb.group] = true;
-          const ok = this.applyHit(a, opp, hb, {
-            dirSign: a.facing * (hb.dir || 1),
-            x: hb.cx, y: hb.cy, projectile: false
-          });
-          if (ok) this.emit({ type: 'swingHit', c: a.charId, heavy: hb.damage >= 10 });
+      const pending = [];
+      if (!clashed) {
+        for (let i = 0; i < this.fighters.length; i++) {
+          const a = this.fighters[i];
+          if (a.dead || a.state !== 'attack' || !a.move) continue;
+          const opp = this.other(a);
+          if (!opp || opp.dead) continue;
+          const list = this.activeHitboxes(a);
+          for (let h = 0; h < list.length; h++) pending.push({ a: a, hb: list[h] });
+        }
+        for (let k = 0; k < pending.length; k++) {
+          const a = pending[k].a, hb = pending[k].hb;
+          const opp = this.other(a);
+          if (!opp || opp.dead) continue;
+          if (a.hitGroups[hb.group]) continue;
+          if (this.overlapFighter(hb, opp)) {
+            a.hitGroups[hb.group] = true;
+            const ok = this.applyHit(a, opp, hb, {
+              dirSign: a.facing * (hb.dir || 1),
+              x: hb.cx, y: hb.cy, projectile: false
+            });
+            if (ok) this.emit({ type: 'swingHit', c: a.charId, heavy: hb.damage >= 10 });
+          }
         }
       }
 
       // Pass C: 飛び道具
       this.updateProjectiles(dt, inputs);
+
+      // Pass D: ドロップアイテム
+      this.updateItems(dt);
 
       this.updateFx(dt);
       return this.events;
@@ -267,6 +336,10 @@
         if (f.comboTimer <= 0) { f.comboCount = 0; f.comboDamage = 0; f.comboBy = -1; }
       }
       if (f.hitstop > 0) { f.hitstop = Math.max(0, f.hitstop - dt); return; }
+      // ドロップアイテムの効果時間（ヒットストップ中は止まる）
+      if (f.haste > 0) f.haste = Math.max(0, f.haste - dt);
+      if (f.power > 0) f.power = Math.max(0, f.power - dt);
+      if (f.star > 0) f.star = Math.max(0, f.star - dt);
 
       // 状態異常（燃焼・毒・鈍足・拘束・標的）
       const fst = f.status;
@@ -296,7 +369,7 @@
             if (hitOk) this.emit({ type: 'markBomb', c: f.charId, by: attacker ? attacker.id : -1, x: f.x, y: f.y - 46 });
           }
         }
-        if ((fst.burn > 0 || fst.poison > 0) && !f.dead) {
+        if ((fst.burn > 0 || fst.poison > 0) && !f.dead && !(f.star > 0)) {
           f.dotAcc = (f.dotAcc || 0) + dt;
           while (f.dotAcc >= 0.5) {
             f.dotAcc -= 0.5;
@@ -436,6 +509,7 @@
       const rooted = fst.root > 0;
       const slowed = fst.slow > 0;
       const speedMul = slowed ? 0.52 : 1;
+      const hasteMul = f.haste > 0 ? ITEM.hasteMul : 1;
       const dir = rooted ? 0 : inp.dir;
       const jumpPressed = inp.jumpP && !rooted;
 
@@ -472,7 +546,7 @@
           f.vy = -st.jumpVel;
           if (dir !== 0) f.facing = dir;
           f.vx = dir !== 0
-            ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * MOVE.groundMul * 0.6 * speedMul)
+            ? dir * Math.max(Math.abs(f.vx) * 0.92, st.runSpeed * MOVE.groundMul * 0.6 * speedMul * hasteMul)
             : f.vx * 0.4;
           this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
         // 空中ジャンプ（1回だけ／着地で回復）。押した方向へ向き直れる
@@ -482,7 +556,7 @@
           f.vy = -st.airJumpVel;
           if (dir !== 0) {
             f.facing = dir;
-            f.vx = dir * Math.max(Math.abs(f.vx) * 0.75, st.airSpeed * MOVE.airMul * 0.92 * speedMul);
+            f.vx = dir * Math.max(Math.abs(f.vx) * 0.75, st.airSpeed * MOVE.airMul * 0.92 * speedMul * hasteMul);
           } else {
             f.vx *= 0.55;
           }
@@ -493,18 +567,18 @@
         f.grounded = false;
         f.jumpBuf = 0; f.coyote = 0;
         f.vy = -st.jumpVel;
-        const jumpSpeed = (f.dashT > 0 ? st.runSpeed * MOVE.groundMul * MOVE.dashMul : st.runSpeed) * 0.6 * speedMul;
+        const jumpSpeed = (f.dashT > 0 ? st.runSpeed * MOVE.groundMul * MOVE.dashMul : st.runSpeed) * 0.6 * speedMul * hasteMul;
         f.vx = dir !== 0 ? dir * Math.max(Math.abs(f.vx) * 0.92, jumpSpeed) : f.vx * 0.4;
         f.dashT = 0;
         this.emit({ type: 'jump', x: f.x, y: f.y, c: f.charId });
       }
 
       if (f.grounded) {
-        const runMax = st.runSpeed * MOVE.groundMul * speedMul;
+        const runMax = st.runSpeed * MOVE.groundMul * speedMul * hasteMul;
         const maxSpeed = (f.dashT > 0 ? runMax * MOVE.dashMul : runMax) * speedMul;
         if (dir !== 0) {
           f.facing = dir;
-          f.vx = approach(f.vx, dir * maxSpeed, (f.dashT > 0 ? 9000 : 4600) * dt);
+          f.vx = approach(f.vx, dir * maxSpeed, (f.dashT > 0 ? 9000 : 4600) * hasteMul * dt);
         } else {
           f.vx = approach(f.vx, 0, 4400 * dt);
         }
@@ -520,7 +594,7 @@
         f.fastFall = !!(inp.down && f.vy > -260);
         const accel = (f.fastFall ? 1500 : MOVE.airAccel) * dt;
         if (dir !== 0) {
-          const airMax = st.airSpeed * MOVE.airMul * speedMul;
+          const airMax = st.airSpeed * MOVE.airMul * speedMul * hasteMul;
           if (f.vx * dir < airMax) f.vx = approach(f.vx, dir * airMax, accel);
           else f.vx = approach(f.vx, dir * airMax, MOVE.airReverse * dt);
         } else {
@@ -772,6 +846,7 @@
       f.hitstun = 0; f.hitstop = 0; f.invuln = 0;
       f.state = 'dead'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {};
       f.status = makeStatus();
+      f.haste = 0; f.power = 0; f.star = 0;
       f.dotAcc = 0;
       f.vx = 0; f.vy = 0; f.grounded = false;
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true; f.fastFall = false;
@@ -804,6 +879,7 @@
       f.jumpsLeft = (f.char.stats && f.char.stats.airJumps) || 1; f.recoveryUsed = false; f.airSpecialUsed = false;
       f.moveSpIdx = 0; f.dotAcc = 0;
       f.status = makeStatus();
+      f.haste = 0; f.power = 0; f.star = 0;
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true;
       f.hitstun = 0; f.hitstop = 0; f.invuln = 2.0; f.hitFlash = 0;
       f.comboBy = -1; f.comboCount = 0; f.comboDamage = 0; f.comboTimer = 0;
@@ -812,6 +888,12 @@
     }
 
     /* ---------------- 当たり判定 ---------------- */
+    armorActive(f) {
+      if (!f || f.state !== 'attack' || !f.move || !f.move.armor) return false;
+      const ar = f.move.armor;
+      return f.stateT >= ar.t0 && f.stateT <= ar.t1;
+    }
+
     activeHitboxes(a) {
       const active = [];
       if (!a.move || a.state !== 'attack') return active;
@@ -844,9 +926,19 @@
 
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
-      const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
-      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg) + (hit.flatDamage || 0);
       const dirSign = meta.dirSign || 1;
+      // スター（むてき）中はダメージも状態異常も無効。弾く演出だけ出す
+      if (victim.star > 0) {
+        this.emit({
+          type: 'starBlock', x: meta.x, y: meta.y,
+          c: attacker ? attacker.charId : victim.charId, by: attacker ? attacker.id : -1, dir: dirSign
+        });
+        victim.hitstop = Math.max(victim.hitstop, 0.02);
+        return true;
+      }
+      const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
+      const powerMul = (attacker && attacker !== victim && attacker.power > 0) ? ITEM.powerMul : 1;
+      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * powerMul) + (hit.flatDamage || 0);
       const noLaunch = !!hit.noLaunch;
       const noFlinch = !!hit.noFlinch;
 
@@ -903,6 +995,7 @@
 
       const weightFactor = 100 / victim.char.stats.weight;
       let kb = ((hit.bkb + victim.percent * hit.kbg) * weightFactor) * tune.kb;
+      if (powerMul > 1) kb *= 1.08;
       if (noLaunch) kb = 0;
       else kb = Math.max(150, kb);
       let ang = hit.angle || 0;
@@ -1284,6 +1377,85 @@
       this.projectiles = this.projectiles.filter(p => !p.dead);
     }
 
+    /* ---------------- ドロップアイテム ---------------- */
+    applyItem(f, kind) {
+      if (kind === 'heal') {
+        f.percent = Math.max(0, f.percent - ITEM.heal);
+      } else if (kind === 'star') {
+        f.star = ITEM.starTime;
+      } else if (kind === 'speed') {
+        f.haste = ITEM.hasteTime;
+      } else if (kind === 'power') {
+        f.power = ITEM.powerTime;
+      }
+    }
+
+    updateItems(dt) {
+      // 一定間隔で最大 ITEM.max 個まで降らせる
+      this.itemTimer += dt;
+      if (this.itemTimer >= this.nextItemAt && this.items.length < ITEM.max) {
+        this.itemTimer = 0;
+        this.nextItemAt = ITEM.intervalMin + Math.random() * (ITEM.intervalMax - ITEM.intervalMin);
+        const kind = ITEM_KINDS[Math.floor(Math.random() * ITEM_KINDS.length)];
+        const span = (STAGE.x2 - STAGE.x1) - 170;
+        const it = {
+          id: this.nextItemId++, kind: kind,
+          x: STAGE.x1 + 85 + Math.random() * Math.max(1, span),
+          y: -36, vy: 0, landed: false, dead: false,
+          age: 0, phase: Math.random() * 6.28
+        };
+        this.items.push(it);
+        this.emit({ type: 'itemSpawn', id: it.id, kind: it.kind, x: it.x, y: it.y });
+      }
+
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i];
+        if (it.dead) continue;
+        it.age += dt;
+        if (!it.landed) {
+          it.vy = Math.min(ITEM.maxFall, it.vy + ITEM.fallGravity * dt);
+          it.y += it.vy * dt;
+          if (it.y >= STAGE.y - 28) {
+            if (it.x >= STAGE.x1 - 4 && it.x <= STAGE.x2 + 4) {
+              it.x = clamp(it.x, STAGE.x1 + 26, STAGE.x2 - 26);
+              it.y = STAGE.y - 28; it.vy = 0; it.landed = true;
+              this.emit({ type: 'itemLand', id: it.id, kind: it.kind, x: it.x, y: it.y });
+            } else if (it.y > STAGE.y + 140) {
+              it.dead = true;
+              this.emit({ type: 'itemGone', id: it.id, kind: it.kind, x: it.x, y: it.y, reason: 'fall' });
+              continue;
+            }
+          }
+        }
+        // 取得判定（キャラの体に触れたら入手）
+        for (let j = 0; j < this.fighters.length; j++) {
+          const f = this.fighters[j];
+          if (f.dead) continue;
+          const h = f.char.stats.height;
+          const dx = Math.abs(f.x - it.x);
+          const dy = Math.abs((f.y - h * 0.45) - (it.y - 4));
+          const reach = 42 + f.char.stats.hurtW * 0.22;
+          if (dx <= reach && dy <= 58 + h * 0.22) {
+            this.applyItem(f, it.kind);
+            it.dead = true;
+            const info = ITEM_INFO[it.kind] || ITEM_INFO.heal;
+            this.emit({
+              type: 'itemPickup', id: it.id, kind: it.kind, by: f.id, c: f.charId,
+              x: it.x, y: it.y, label: info.label, color: info.color
+            });
+            break;
+          }
+        }
+        if (it.dead) continue;
+        // 寿命切れ（点滅して消える）
+        if (it.age >= ITEM.lifetime) {
+          it.dead = true;
+          this.emit({ type: 'itemGone', id: it.id, kind: it.kind, x: it.x, y: it.y, reason: 'expire' });
+        }
+      }
+      this.items = this.items.filter(it => !it.dead);
+    }
+
     /* ---------------- 演出（ホスト・ゲスト共通） ---------------- */
     handleEvents(events) {
       if (!events || !events.length) return;
@@ -1343,6 +1515,67 @@
           }
         } else if (ev.type === 'lunge' && ev.air) {
           for (let k = 0; k < 4; k++) this.spawnSpeedLine(ev.x, ev.y - 40, SS.CHAR_BY_ID[ev.c].colors.glow);
+        } else if (ev.type === 'clash') {
+          // 攻撃同士のクラッシュ: 白金色の閃光と衝撃波
+          const c1 = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffe36e';
+          const c2 = SS.CHAR_BY_ID[ev.c2] ? SS.CHAR_BY_ID[ev.c2].colors.glow : '#9df3ff';
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#ffffff', t: 0, dur: 0.34, r0: 12, r1: 112 });
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c1, t: 0, dur: 0.44, r0: 8, r1: 84 });
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c2, t: 0, dur: 0.5, r0: 6, r1: 62 });
+          this.vfx.push({ type: 'clash', x: ev.x, y: ev.y, t: 0, dur: 0.6 });
+          this.vfx.push({
+            type: 'hitflash', x: ev.x, y: ev.y, color: '#ffe36e', t: 0, dur: 0.26, size: 54, dir: 1
+          });
+          this.flash = Math.max(this.flash, 0.1);
+          for (let k = 0; k < 18; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 180 + Math.random() * 420;
+            this.particles.push({
+              x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+              life: 0.26 + Math.random() * 0.28, maxLife: 0.55, size: 2.5 + Math.random() * 4,
+              color: k % 3 === 0 ? '#ffffff' : (k % 3 === 1 ? c1 : c2), gravity: 260,
+              shape: k % 2 ? 'star' : 'spark', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 16
+            });
+          }
+        } else if (ev.type === 'starBlock') {
+          // むてき中の被弾: 金色のバリアが弾く
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#ffe36e', t: 0, dur: 0.3, r0: 12, r1: 68 });
+          for (let k = 0; k < 8; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 220;
+            this.particles.push({
+              x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+              life: 0.22 + Math.random() * 0.22, maxLife: 0.45, size: 2.5 + Math.random() * 3,
+              color: k % 2 ? '#fff6c9' : '#ffe36e', gravity: 260, shape: 'star',
+              rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12
+            });
+          }
+        } else if (ev.type === 'itemSpawn') {
+          const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
+          this.vfx.push({ type: 'ring', x: ev.x, y: 26, color: info.color, t: 0, dur: 0.45, r0: 8, r1: 72 });
+        } else if (ev.type === 'itemLand') {
+          const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y + 10, color: info.glow, t: 0, dur: 0.32, r0: 8, r1: 46 });
+          this.spawnDust(ev.x, ev.y + 24, 5, info.glow, 0.7);
+        } else if (ev.type === 'itemPickup') {
+          const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y - 4, color: info.color, t: 0, dur: 0.42, r0: 14, r1: 92 });
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y - 4, color: '#ffffff', t: 0, dur: 0.3, r0: 8, r1: 54 });
+          this.vfx.push({
+            type: 'itemText', x: ev.x, y: ev.y - 40, text: ev.label || info.label,
+            color: info.color, t: 0, dur: 0.95
+          });
+          for (let k = 0; k < 14; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 300;
+            this.particles.push({
+              x: ev.x, y: ev.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+              life: 0.32 + Math.random() * 0.34, maxLife: 0.66, size: 2.5 + Math.random() * 4,
+              color: k % 3 === 0 ? '#ffffff' : info.color, gravity: 220,
+              shape: k % 2 ? 'star' : 'circle', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12
+            });
+          }
+          this.flash = Math.max(this.flash, 0.1);
+        } else if (ev.type === 'itemGone') {
+          const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
+          this.spawnDust(ev.x, ev.y, 4, info.glow, 0.6);
         }
       }
       if (this.onEvent) {
@@ -1419,6 +1652,7 @@
         mk: f.moveKey, pc: Math.round(f.percent), sk: f.stocks,
         jl: f.jumpsLeft, ru: f.recoveryUsed ? 1 : 0, au: f.airSpecialUsed ? 1 : 0,
         inv: r2(f.invuln), hf: r2(f.hitFlash), lg: r2(f.landLag),
+        ha: r2(f.haste || 0), pw: r2(f.power || 0), sr: r2(f.star || 0),
         cc: f.comboCount, cb: f.comboBy, cd: f.comboDamage, ct: r2(f.comboTimer),
         mcb: f.maxCombo || 0, mcd: r1(f.maxComboDamage || 0),
         rt: r2(f.respawnTimer), el: f.eliminated ? 1 : 0, ko: f.kos, fa: f.falls,
@@ -1440,10 +1674,14 @@
         bl: p.blinkInt ? 1 : 0,
         fr: (p.timeStopDur > 0 && p.t >= p.timeStopAt && p.t < p.timeStopAt + p.timeStopDur) ? 1 : 0
       });
+      const packI = (it) => ({
+        id: it.id, k: it.kind, x: r1(it.x), y: r1(it.y), vy: r1(it.vy || 0),
+        ln: it.landed ? 1 : 0, a: r2(it.age || 0), ph: r1(it.phase || 0)
+      });
       return {
         f: this.frame, ph: this.phase, cd: r2(this.countdown), w: this.winner,
         tm: r2(this.matchTime), fz: r2(this.hitFreeze || 0), fs: this.fighters.map(packF),
-        ps: this.projectiles.map(packP), ev: this.events || []
+        ps: this.projectiles.map(packP), it: this.items.map(packI), ev: this.events || []
       };
     }
 
@@ -1492,6 +1730,7 @@
         f.percent = d.pc; f.stocks = d.sk;
         f.jumpsLeft = d.jl; f.recoveryUsed = !!d.ru; f.airSpecialUsed = !!d.au;
         f.invuln = d.inv; f.hitFlash = d.hf; f.landLag = d.lg;
+        f.haste = d.ha || 0; f.power = d.pw || 0; f.star = d.sr || 0;
         f.comboCount = d.cc; f.comboBy = d.cb; f.comboDamage = d.cd; f.comboTimer = d.ct;
         f.maxCombo = d.mcb || 0; f.maxComboDamage = d.mcd || 0;
         f.respawnTimer = d.rt; f.eliminated = !!d.el; f.kos = d.ko; f.falls = d.fa || 0;
@@ -1535,6 +1774,27 @@
         });
       }
       this.projectiles = arr;
+      // ドロップアイテムの同期（ゲストは描画のみ）
+      const prevItem = {};
+      for (let i = 0; i < this.items.length; i++) {
+        const old = this.items[i];
+        if (old && old.id != null) prevItem[old.id] = old;
+      }
+      const itemArr = [];
+      const sItems = s.it || [];
+      for (let i = 0; i < sItems.length; i++) {
+        const d = sItems[i];
+        const old = prevItem[d.id];
+        const snapIt = !old || old._tx == null || d.ln ||
+          Math.abs(d.x - old._tx) > 140 || Math.abs(d.y - old._ty) > 140;
+        itemArr.push({
+          id: d.id, kind: d.k,
+          x: snapIt ? d.x : old.x, y: snapIt ? d.y : old.y,
+          _tx: d.x, _ty: d.y, vy: d.vy || 0,
+          landed: !!d.ln, age: d.a || 0, phase: d.ph || 0, dead: false
+        });
+      }
+      this.items = itemArr;
       this.handleEvents(this.events);
     }
 
@@ -1570,6 +1830,16 @@
         else {
           p.x = Math.abs(dx) < 0.05 ? p._tx : p.x + dx * k;
           p.y = Math.abs(dy) < 0.05 ? p._ty : p.y + dy * k;
+        }
+      }
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i];
+        if (it._tx == null) continue;
+        const dx = it._tx - it.x, dy = it._ty - it.y;
+        if (Math.abs(dx) > 140 || Math.abs(dy) > 140) { it.x = it._tx; it.y = it._ty; }
+        else {
+          it.x = Math.abs(dx) < 0.05 ? it._tx : it.x + dx * k;
+          it.y = Math.abs(dy) < 0.05 ? it._ty : it.y + dy * k;
         }
       }
     }
