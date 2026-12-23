@@ -396,13 +396,13 @@
         const dealt = (r.dealt && r.dealt[winner.id]) || 0;
         const time = game.matchTime || 0;
         if (!gs.infiniteStocks && winner.falls === 0 && winner.kos >= (gs.stocks || 3)) awards.push('パーフェクト！');
-        if (maxC >= 6) awards.push('コンボマスター！');
-        if (maxC >= 3) awards.push('コンボ職人！');
-        if (maxCD >= 50) awards.push('大打撃！');
-        if (dealt >= 350) awards.push('大あばれ！');
-        if (dealt >= 200) awards.push('猛攻！');
+        if (maxC >= 8) awards.push('コンボマスター！');
+        if (maxC >= 5) awards.push('コンボ職人！');
+        if (maxCD >= 30) awards.push('大打撃！');
+        if (dealt >= 500) awards.push('大あばれ！');
+        if (dealt >= 350) awards.push('猛攻！');
         if (time <= 50) awards.push('電光石火！');
-        if (time <= 90) awards.push('スピードスター！');
+        if (time <= 80) awards.push('スピードスター！');
         if (!gs.infiniteStocks && winner.stocks === 1) awards.push('ギリギリ勝利！');
         if (time >= 120) awards.push('長期戦の覇者！');
       }
