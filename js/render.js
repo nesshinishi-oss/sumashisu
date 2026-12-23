@@ -46,6 +46,9 @@
     if (p < 135) return '#ff6a5a';
     return '#ff335f';
   }
+  function isOverlayVfx(v) {
+    return v.type === 'koBanner' || v.type === 'comboBig' || v.type === 'lastStock';
+  }
 
   class Renderer {
     constructor(canvas) {
@@ -118,17 +121,24 @@
       const shx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
       const shy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
 
-      // KO演出中はごくわずかにカメラを寄せて撃墜の瞬間を強調する
+      // KO・大コンボ演出中はごくわずかにカメラを寄せて瞬間を強調する
       let zoom = 1, zx = W / 2, zy = H / 2;
       for (let i = 0; i < game.vfx.length; i++) {
         const v = game.vfx[i];
-        if (v.type !== 'ko') continue;
-        const k = clamp(v.t / v.dur, 0, 1);
-        const z = Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.035;
-        if (z > 0.0005) {
-          zoom = 1 + z;
-          zx = lerp(W / 2, v.x, 0.4);
-          zy = lerp(H / 2, v.y, 0.4);
+        if (v.type === 'ko') {
+          const k = clamp(v.t / v.dur, 0, 1);
+          const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.045;
+          if (z > zoom + 0.0005) {
+            zoom = z;
+            zx = lerp(W / 2, v.x, 0.4);
+            zy = lerp(H / 2, v.y, 0.4);
+          }
+        } else if (v.type === 'comboBig') {
+          const k = clamp(v.t / v.dur, 0, 1);
+          const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.022;
+          if (z > zoom + 0.0005) {
+            zoom = z; zx = W / 2; zy = H * 0.46;
+          }
         }
       }
       ctx.save();
@@ -139,6 +149,7 @@
       }
 
       SS.Sprites.drawBackground(ctx, time);
+      this.drawBattleLights(ctx, game, time);
 
       ctx.save();
       ctx.translate(shx * 0.5, shy * 0.5);
@@ -174,9 +185,9 @@
         if (p.kind !== 'shockwave') this.drawProjectile(ctx, p, time);
       }
 
-      // VFX（KOバナーはワールドの拡縮に影響されないよう画面固定で後描きする）
+      // VFX（画面固定のバナー類はワールドの拡縮に影響されないよう後描きする）
       for (let i = 0; i < game.vfx.length; i++) {
-        if (game.vfx[i].type !== 'koBanner') this.drawVfx(ctx, game.vfx[i]);
+        if (!isOverlayVfx(game.vfx[i])) this.drawVfx(ctx, game.vfx[i]);
       }
 
       // パーティクル（負荷対策で同時描画数に上限）
@@ -190,9 +201,34 @@
       ctx.restore();
       ctx.restore();
 
-      // KOバナー（画面固定・シェイクの影響も受けにくい位置に表示）
+      // 撃墜インパクト: 画面全体に走る放射状の集中線
       for (let i = 0; i < game.vfx.length; i++) {
-        if (game.vfx[i].type === 'koBanner') this.drawVfx(ctx, game.vfx[i]);
+        const v = game.vfx[i];
+        if (v.type !== 'ko') continue;
+        const k = clamp(v.t / v.dur, 0, 1);
+        const a = Math.pow(1 - k, 1.6) * 0.55;
+        if (a <= 0.012) continue;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(W / 2 + (v.x - W / 2) * 0.32, H / 2 + (v.y - H / 2) * 0.32);
+        ctx.strokeStyle = hexA(v.color || '#ffd166', a);
+        for (let j = 0; j < 18; j++) {
+          const ang = j * TAU / 18 + 0.17;
+          const r0 = 170 + k * 140 + (j % 3) * 30;
+          const r1 = r0 + 130 + (j % 2) * 100;
+          ctx.lineWidth = (j % 2 ? 3 : 6) * (1 - k * 0.5);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+          ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 画面固定バナー（KO・大コンボ・ラストストック）
+      for (let i = 0; i < game.vfx.length; i++) {
+        if (isOverlayVfx(game.vfx[i])) this.drawVfx(ctx, game.vfx[i]);
       }
 
       // フラッシュ
@@ -257,6 +293,67 @@
       ctx.beginPath();
       ctx.ellipse(f.x, S.y + 1, 32 * (0.55 + 0.45 * k), 7 * (0.5 + 0.5 * k), 0, 0, TAU);
       ctx.fill();
+      ctx.restore();
+    }
+
+    /* ---------------- バトルライティング ---------------- */
+    drawBattleLights(ctx, game, time) {
+      if (!game || game.phase !== 'playing') return;
+      // 終盤（残り1ストック）や高ダメージ時は照明を華やかにする
+      let danger = 0, lastStock = false;
+      for (let i = 0; i < game.fighters.length; i++) {
+        const f = game.fighters[i];
+        if (!f || f.dead) continue;
+        if (!game.settings.infiniteStocks && f.stocks === 1) lastStock = true;
+        if (f.percent >= 100) danger = Math.max(danger, 0.6);
+      }
+      const energy = lastStock ? 1 : danger;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // 上部から差し込む2本のスポットライト
+      const beams = [
+        { x: W * 0.16, ang: 0.34 + Math.sin(time * 0.42) * 0.07, col: '#7ff0ff' },
+        { x: W * 0.84, ang: Math.PI - 0.34 - Math.sin(time * 0.36 + 1.3) * 0.07, col: '#ff8fc4' }
+      ];
+      for (let i = 0; i < beams.length; i++) {
+        const b = beams[i];
+        const alpha = 0.045 + energy * 0.025 + 0.02 * Math.sin(time * 1.4 + i * 2.1);
+        ctx.save();
+        ctx.translate(b.x, -20);
+        ctx.rotate(b.ang - Math.PI / 2);
+        const g = ctx.createLinearGradient(0, 0, 0, 660);
+        g.addColorStop(0, hexA(b.col, Math.max(0, alpha * 2.2)));
+        g.addColorStop(0.55, hexA(b.col, Math.max(0, alpha)));
+        g.addColorStop(1, hexA(b.col, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0); ctx.lineTo(14, 0);
+        ctx.lineTo(170, 660); ctx.lineTo(-170, 660);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      // 舞い上がる光の粒（背景の華やかさ用）
+      const n = lastStock ? 16 : 10;
+      for (let i = 0; i < n; i++) {
+        const seed = i * 1.73 + 0.4;
+        const px = (0.07 + 0.86 * ((seed * 0.618 + time * (0.012 + (i % 3) * 0.004)) % 1)) * W;
+        const py = H - (((seed * 0.37 + time * (0.045 + (i % 4) * 0.008)) % 1) * (H * 0.85));
+        const tw = 0.5 + 0.5 * Math.sin(time * (2.2 + (i % 3) * 0.7) + i * 1.9);
+        const r = 2 + (i % 3) * 1.4;
+        const c = i % 3 === 0 ? '#ffe36e' : (i % 3 === 1 ? '#9df3ff' : '#ff9dc0');
+        ctx.fillStyle = hexA(c, (0.12 + 0.16 * tw) * (0.7 + energy * 0.5));
+        ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+      }
+      if (lastStock) {
+        // 終盤は上部にオーロラ状の淡い光を足す
+        const pulse = 0.55 + 0.45 * Math.sin(time * 3.2);
+        const rg = ctx.createLinearGradient(0, 0, W, 160);
+        rg.addColorStop(0, hexA('#ff5c8a', 0.05 + pulse * 0.04));
+        rg.addColorStop(0.5, hexA('#ffe36e', 0.04 + pulse * 0.035));
+        rg.addColorStop(1, hexA('#8f9bff', 0.05 + pulse * 0.04));
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, W, 160);
+      }
       ctx.restore();
     }
 
@@ -1325,6 +1422,148 @@
         ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
         ctx.strokeStyle = hexA('#ffffff', (1 - k) * 0.5); ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, TAU); ctx.stroke();
+      } else if (v.type === 'comboBig') {
+        // コンボの節目（3/5/8/12 HIT）を画面いっぱいに祝うバナー
+        const cx = W * 0.5, cy = 218;
+        const n = v.n || 3;
+        const enter = clamp(k / 0.16, 0, 1);
+        const sc = 0.72 + easeOutBack(enter) * 0.42;
+        const fade = k > 0.72 ? clamp((1 - k) / 0.28, 0, 1) : 1;
+        const hot = n >= 8;
+        const col = v.color || '#ffe36e';
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalAlpha = fade;
+        // 後光と放射
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.6 + 0.4 * Math.sin(Math.min(1, k * 2.0) * Math.PI);
+        const rg = ctx.createRadialGradient(0, 0, 12, 0, 0, 320);
+        rg.addColorStop(0, hexA(col, 0.42 * pulse));
+        rg.addColorStop(0.55, hexA(hot ? '#ff7a9c' : '#ffe36e', 0.16 * pulse));
+        rg.addColorStop(1, hexA(col, 0));
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 320, 0, TAU); ctx.fill();
+        for (let i = 0; i < 22; i++) {
+          const a = i * TAU / 22 + k * 0.9;
+          const r0 = 105 + k * 60, r1 = r0 + 90 + (i % 2) * 70;
+          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : col, (1 - k) * 0.5);
+          ctx.lineWidth = (i % 2 ? 3 : 5) * (1 - k * 0.5);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.55);
+          ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.55);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // 斜めの帯
+        const bandW = easeOut(enter) * 560;
+        ctx.save();
+        ctx.rotate(-0.05);
+        const bg = ctx.createLinearGradient(-bandW, 0, bandW, 0);
+        bg.addColorStop(0, 'rgba(20,10,54,0)');
+        bg.addColorStop(0.2, 'rgba(20,10,54,0.58)');
+        bg.addColorStop(0.8, 'rgba(20,10,54,0.58)');
+        bg.addColorStop(1, 'rgba(20,10,54,0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(-bandW, -52, bandW * 2, 104);
+        ctx.restore();
+        // 本体テキスト
+        ctx.save();
+        ctx.scale(sc, sc);
+        ctx.rotate(-0.05);
+        ctx.font = '900 ' + (hot ? 84 : 68) + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        const txt = n + ' HIT' + (hot ? '!!' : '!');
+        ctx.lineWidth = 16; ctx.strokeStyle = 'rgba(22,8,56,0.94)';
+        ctx.strokeText(txt, 0, 0);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.strokeText(txt, 0, 0);
+        const tg = ctx.createLinearGradient(-140, -40, 140, 40);
+        if (hot) { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.4, '#ffe36e'); tg.addColorStop(0.75, '#ff8fab'); tg.addColorStop(1, '#b6a6ff'); }
+        else { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.5, '#ffe36e'); tg.addColorStop(1, '#ffb86b'); }
+        ctx.fillStyle = tg; ctx.fillText(txt, 0, 0);
+        ctx.restore();
+        // サブテキスト
+        ctx.save();
+        ctx.rotate(-0.05);
+        ctx.font = '900 20px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        const sub = hot ? '大コンボ!! 会場が沸く' : 'コンボ!!';
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(22,8,56,0.9)';
+        ctx.strokeText(sub, 0, 62);
+        ctx.fillStyle = hot ? '#ffd6e0' : '#fff3d6'; ctx.fillText(sub, 0, 62);
+        ctx.restore();
+        ctx.restore();
+      } else if (v.type === 'lastStock') {
+        // 残り1ストックになった側を画面端で警告するバナー
+        const left = v.side === 'left';
+        const cx = left ? 196 : W - 196;
+        const cy = 214;
+        const enter = clamp(k / 0.18, 0, 1);
+        const sc = 0.7 + easeOutBack(enter) * 0.36;
+        const fade = k > 0.75 ? clamp((1 - k) / 0.25, 0, 1) : 1;
+        const ch = SS.CHAR_BY_ID && SS.CHAR_BY_ID[v.charId];
+        const col = ch ? ch.colors.main : '#ff5c8a';
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalAlpha = fade;
+        // パルスする光
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pr = 130 + Math.sin(k * Math.PI * 3) * 14;
+        const rg = ctx.createRadialGradient(0, 0, 8, 0, 0, pr);
+        rg.addColorStop(0, hexA('#ff5c8a', 0.35 * (1 - k * 0.5)));
+        rg.addColorStop(0.6, hexA(col, 0.16 * (1 - k * 0.5)));
+        rg.addColorStop(1, hexA('#ff5c8a', 0));
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, pr, 0, TAU); ctx.fill();
+        ctx.restore();
+        ctx.scale(sc, sc);
+        ctx.rotate(left ? -0.05 : 0.05);
+        ctx.fillStyle = 'rgba(22,8,44,0.82)';
+        rr(ctx, -118, -42, 236, 88, 20); ctx.fill();
+        ctx.strokeStyle = hexA('#ff5c8a', 0.85); ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.font = '900 34px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(22,8,56,0.95)';
+        ctx.strokeText('LAST STOCK!', 0, -12);
+        const lg = ctx.createLinearGradient(-110, -24, 110, 8);
+        lg.addColorStop(0, '#fff6c9'); lg.addColorStop(0.5, '#ffd166'); lg.addColorStop(1, '#ff5c8a');
+        ctx.fillStyle = lg; ctx.fillText('LAST STOCK!', 0, -12);
+        ctx.font = '800 15px "M PLUS Rounded 1c", sans-serif';
+        const sub = (ch ? ch.name + ' ' : '') + 'あと1ストック！';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(22,8,56,0.9)';
+        ctx.strokeText(sub, 0, 20); ctx.fillStyle = '#ffd6e0'; ctx.fillText(sub, 0, 20);
+        ctx.restore();
+      } else if (v.type === 'itemWarn') {
+        // アイテム降下前の光のビーコン
+        const x = v.x;
+        const ySt = (SS.NetConst && SS.NetConst.STAGE) ? SS.NetConst.STAGE.y : 532;
+        const blink = 0.55 + 0.45 * Math.sin(v.t * 18);
+        const topY = 70;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createLinearGradient(0, topY, 0, ySt);
+        grad.addColorStop(0, hexA(v.color || '#ffe36e', 0.0));
+        grad.addColorStop(0.35, hexA(v.color || '#ffe36e', 0.22 * blink + 0.08));
+        grad.addColorStop(1, hexA(v.color || '#ffe36e', 0.42 * blink + 0.12));
+        ctx.fillStyle = grad;
+        const halfW = 14 + k * 12;
+        ctx.beginPath();
+        ctx.moveTo(x - 5, topY); ctx.lineTo(x + 5, topY);
+        ctx.lineTo(x + halfW + 16, ySt); ctx.lineTo(x - halfW - 16, ySt);
+        ctx.closePath(); ctx.fill();
+        // 収束するリング
+        const rr0 = 20 + (1 - k) * 54;
+        ctx.strokeStyle = hexA(v.color || '#ffe36e', 0.55 + 0.35 * blink);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.ellipse(x, ySt, rr0, rr0 * 0.3, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = hexA('#ffffff', 0.4);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(x, topY + 6, 14 + 10 * blink, 0, TAU); ctx.stroke();
+        ctx.fillStyle = hexA(v.color || '#ffe36e', 0.85);
+        starPath(ctx, x, topY + 6, 9 + 2 * blink, 3.4, 4, v.t * 3);
+        ctx.fill();
+        ctx.restore();
       } else if (v.type === 'koBanner') {
         // 画面中央に大きく KO!! を叩きつける（ワールド拡縮の外側で描画）
         const cx = W * 0.5, cy = 238;
@@ -1496,6 +1735,22 @@
         ctx.strokeStyle = 'rgba(255,227,110,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.fillStyle = '#ffe36e';
         ctx.fillText(label, W / 2, 90);
+        ctx.restore();
+      }
+
+      // アイテムなしルールの表示
+      if (game.settings.items === false) {
+        const oy = game.settings.infiniteStocks ? 104 : 78;
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '800 12px "M PLUS Rounded 1c", sans-serif';
+        const label2 = 'アイテムなし';
+        const lw2 = ctx.measureText(label2).width + 24;
+        ctx.fillStyle = 'rgba(16,10,44,0.66)';
+        rr(ctx, W / 2 - lw2 / 2, oy, lw2, 22, 11); ctx.fill();
+        ctx.strokeStyle = 'rgba(157,243,255,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#9df3ff';
+        ctx.fillText(label2, W / 2, oy + 12);
         ctx.restore();
       }
 

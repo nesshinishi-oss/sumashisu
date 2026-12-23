@@ -176,6 +176,28 @@
           T({ freq: 1560, to: 2080, dur: 0.12, type: 'triangle', vol: 0.14 });
           T({ freq: 2340, dur: 0.16, type: 'sine', vol: 0.09, delay: 0.02 });
           break;
+        case 'comboBig': {
+          const n = opt.n || 3;
+          const seq = n >= 12 ? ['C5', 'E5', 'G5', 'B5', 'D6', 'E6', 'G6']
+            : (n >= 8 ? ['C5', 'E5', 'G5', 'B5', 'E6']
+              : (n >= 5 ? ['C5', 'E5', 'G5', 'C6'] : ['E5', 'G5', 'C6']));
+          for (let i = 0; i < seq.length; i++) {
+            T({ freq: hz(seq[i]), dur: 0.14, type: 'triangle', vol: 0.11, delay: i * 0.045 });
+          }
+          N({ filter: 'highpass', freq: 5200, dur: 0.2, vol: 0.07, delay: 0.02 });
+          break;
+        }
+        case 'lastStock':
+          N({ filter: 'bandpass', freq: 1800, toFreq: 900, dur: 0.18, vol: 0.22, q: 1.6 });
+          T({ freq: 196, to: 98, dur: 0.3, type: 'sawtooth', vol: 0.16, lowpass: 900 });
+          T({ freq: 392, to: 523, dur: 0.22, type: 'square', vol: 0.07, delay: 0.08, lowpass: 2400 });
+          T({ freq: 523, to: 784, dur: 0.26, type: 'triangle', vol: 0.08, delay: 0.2 });
+          break;
+        case 'itemWarn':
+          T({ freq: 880, dur: 0.12, type: 'triangle', vol: 0.09 });
+          T({ freq: 1175, dur: 0.14, type: 'triangle', vol: 0.07, delay: 0.16 });
+          T({ freq: 1568, dur: 0.18, type: 'sine', vol: 0.06, delay: 0.32 });
+          break;
         case 'itemPickup': {
           const high = opt && opt.kind === 'star';
           const notes = high ? ['E5', 'G#5', 'B5', 'E6'] : ['C5', 'E5', 'G5', 'C6'];

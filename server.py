@@ -59,7 +59,7 @@ def now_ms() -> int:
 # ロビー／ルーム管理
 # ---------------------------------------------------------------------------
 class Client:
-    __slots__ = ("ws", "cid", "room", "role", "name", "char_id", "ready", "connected_at")
+    __slots__ = ("ws", "cid", "room", "role", "name", "char_id", "ready", "items", "connected_at")
 
     def __init__(self, ws, cid: int):
         self.ws = ws
@@ -69,10 +69,11 @@ class Client:
         self.name = "プレイヤー"
         self.char_id = DEFAULT_CHAR
         self.ready = False
+        self.items = True
         self.connected_at = time.time()
 
     def lobby_info(self) -> dict:
-        return {"name": self.name, "charId": self.char_id, "ready": bool(self.ready), "role": self.role}
+        return {"name": self.name, "charId": self.char_id, "ready": bool(self.ready), "role": self.role, "items": bool(self.items)}
 
 
 class Room:
@@ -251,6 +252,8 @@ class Hub:
         if "ready" in msg:
             # ホストは常に開始可能なので ready はゲストのみ保持
             client.ready = bool(msg.get("ready")) if client.role == "guest" else False
+        if "items" in msg:
+            client.items = bool(msg.get("items"))
         other = room.other(client)
         if other is not None:
             await self.send(other, {"type": "lobby", "peer": client.lobby_info()})

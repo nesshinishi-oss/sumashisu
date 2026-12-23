@@ -132,7 +132,7 @@
       if (this.handlers.onUrl) this.handlers.onUrl(u);
     }
     _info(client, role) {
-      return { name: client.name, charId: client.charId, ready: !!client.ready, role: role };
+      return { name: client.name, charId: client.charId, ready: !!client.ready, role: role, items: client.items !== false };
     }
 
     /* ---------- 低レベル送受信 ---------- */
@@ -419,6 +419,7 @@
             if ('name' in msg) host.peer.name = cleanName(msg.name);
             if ('charId' in msg) host.peer.charId = cleanChar(msg.charId);
             if ('ready' in msg) host.peer.ready = !!msg.ready;
+            if ('items' in msg) host.peer.items = !!msg.items;
             const gi = self._info(host.peer, 'guest');
             self._sendConn(conn, { type: 'lobbyAck', you: gi });
             self._message({ type: 'lobby', peer: gi });
@@ -484,6 +485,7 @@
         if ('name' in obj) host.me.name = cleanName(obj.name);
         if ('charId' in obj) host.me.charId = cleanChar(obj.charId);
         if ('ready' in obj) host.me.ready = !!obj.ready;
+        if ('items' in obj) host.me.items = !!obj.items;
         const hi = this._info(host.me, 'host');
         if (host.conn && host.conn.open) this._sendConn(host.conn, { type: 'lobby', peer: hi });
         this._message({ type: 'lobbyAck', you: hi });

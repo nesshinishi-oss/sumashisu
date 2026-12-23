@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261222i">
+  <link rel="stylesheet" href="css/style.css?v=20261222j">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -64,7 +64,7 @@
               <h1 class="hero-title"><span>スマッシュ</span><span>シスターズ</span></h1>
               <p class="hero-lead">20人の個性あふれるファイターが、終点でぶつかり合う。<br>オリジナルキャラクターだけの 1on1 プラットフォーム対戦。</p>
               <div class="rule-chips">
-                <span>1on1</span><span>終点のみ</span><span>3ストック</span><span>ドロップアイテム</span>
+                <span>1on1</span><span>終点のみ</span><span>3ストック</span><span id="rule-chip-items">ドロップアイテム</span>
               </div>
             </div>
             <div class="hero-stage" aria-hidden="true">
@@ -88,6 +88,10 @@
               <button id="btn-practice-home" class="practice-toggle" type="button" aria-pressed="false">
                 <span class="pt-switch"><i></i></span>
                 <span class="pt-text"><b>練習モード</b><small>相手は動かない ／ ストック無限</small></span>
+              </button>
+              <button id="btn-items-home" class="item-toggle" type="button" aria-pressed="true">
+                <span class="pt-switch"><i></i></span>
+                <span class="pt-text"><b>ドロップアイテム</b><small>強化アイテムが降ってくる ／ クラッシュあり</small></span>
               </button>
               <button id="btn-go-select" class="btn primary big">キャラクターを選ぶ <span class="arr">▶</span></button>
             </article>
@@ -132,9 +136,10 @@
               <div class="rule-list">
                 <h3>ルール</h3>
                 <ul>
-                  <li>ステージは<strong>終点</strong>のみ。足場やアイテムはありません。</li>
+                  <li>ステージは<strong>終点</strong>のみ。足場はありません。ドロップアイテムは対戦前に<strong>あり・なし</strong>を選べます。</li>
                   <li><strong>3ストック</strong>制。画面外に吹っ飛ぶとストックが1つ減り、中央の空中から復帰します。</li>
                   <li>ダメージが貯まるほど<strong>吹っ飛びやすく</strong>なります。相手を画面外へ送り出そう。</li>
+                  <li>ドロップアイテムは もも（回復）／スター（むてき）／いなずま（スピード）／グローブ（パワー）の4種。攻撃同士がぶつかると<strong>クラッシュ</strong>して相殺します。</li>
                   <li>空中ジャンプ・Kの空中技・Lの復帰技は、それぞれ<strong>着地で回復</strong>します。</li>
                   <li>ステージの外に落ちても、<strong>奈落の上昇気流</strong>で落下はゆるやか。あわてず空中ジャンプ（S）と復帰技（L）で戻れます。</li>
                   <li>キーボードは <span class="keycap mini">←</span><span class="keycap mini">→</span><span class="keycap mini">↑</span> でも移動・ジャンプ可能。<span class="keycap mini">Esc</span> / <span class="keycap mini">P</span> でポーズ、<span class="keycap mini">M</span> でサウンド切替。</li>
@@ -194,6 +199,10 @@
                 <span class="pt-switch"><i></i></span>
                 <span class="pt-text"><b>練習モード</b><small>相手は動かない ／ ストック無限</small></span>
               </button>
+              <button id="btn-items-select" class="item-toggle compact" type="button" aria-pressed="true">
+                <span class="pt-switch"><i></i></span>
+                <span class="pt-text"><b>ドロップアイテム</b><small>強化アイテムが降ってくる ／ クラッシュあり</small></span>
+              </button>
               <button id="btn-start-cpu" class="btn primary big">たたかう！</button>
               <p id="detail-note" class="detail-note">相手: CPU Lv.<span id="detail-level">5</span> ／ 終点 ／ 3ストック</p>
             </div>
@@ -226,7 +235,11 @@
               <h3>キャラクターをえらぶ</h3>
               <div id="lobby-char-grid" class="lobby-char-grid"></div>
               <p class="online-note">キャラクターはあとから変更できます。両方のプレイヤーが「準備OK」を押すと、ホストが「対戦開始！」を押してバトルを始められます。</p>
-              <div class="lobby-settings"><span>終点</span><span>3ストック</span><span>1on1</span><span>ドロップアイテム</span></div>
+              <div class="lobby-settings"><span>終点</span><span>3ストック</span><span>1on1</span></div>
+              <button id="btn-items-lobby" class="item-toggle compact lobby-item-toggle" type="button" aria-pressed="true">
+                <span class="pt-switch"><i></i></span>
+                <span class="pt-text"><b>ドロップアイテム</b><small id="lobby-items-note">あり：強化アイテムが降る ／ クリックで切替</small></span>
+              </button>
             </div>
           </div>
         </div>
@@ -306,24 +319,24 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261222i"></script>
-  <script src="js/characters2.js?v=20261222i"></script>
-  <script src="js/game.js?v=20261222i"></script>
-  <script src="js/ai.js?v=20261222i"></script>
-  <script src="js/input.js?v=20261222i"></script>
-  <script src="js/audio.js?v=20261222i"></script>
-  <script src="js/sprites.js?v=20261222i"></script>
-  <script src="js/sprites2.js?v=20261222i"></script>
-  <script src="js/sprites3.js?v=20261222i"></script>
-  <script src="js/sprites4.js?v=20261222i"></script>
-  <script src="js/sprites5.js?v=20261222i"></script>
-  <script src="js/sprites6.js?v=20261222i"></script>
-  <script src="js/sprites7.js?v=20261222i"></script>
-  <script src="js/render.js?v=20261222i"></script>
-  <script src="js/vendor/peerjs.min.js?v=20261222i"></script>
-  <script src="js/net.js?v=20261222i"></script>
-  <script src="js/p2p.js?v=20261222i"></script>
-  <script src="js/ui.js?v=20261222i"></script>
-  <script src="js/app.js?v=20261222i"></script>
+  <script src="js/characters.js?v=20261222j"></script>
+  <script src="js/characters2.js?v=20261222j"></script>
+  <script src="js/game.js?v=20261222j"></script>
+  <script src="js/ai.js?v=20261222j"></script>
+  <script src="js/input.js?v=20261222j"></script>
+  <script src="js/audio.js?v=20261222j"></script>
+  <script src="js/sprites.js?v=20261222j"></script>
+  <script src="js/sprites2.js?v=20261222j"></script>
+  <script src="js/sprites3.js?v=20261222j"></script>
+  <script src="js/sprites4.js?v=20261222j"></script>
+  <script src="js/sprites5.js?v=20261222j"></script>
+  <script src="js/sprites6.js?v=20261222j"></script>
+  <script src="js/sprites7.js?v=20261222j"></script>
+  <script src="js/render.js?v=20261222j"></script>
+  <script src="js/vendor/peerjs.min.js?v=20261222j"></script>
+  <script src="js/net.js?v=20261222j"></script>
+  <script src="js/p2p.js?v=20261222j"></script>
+  <script src="js/ui.js?v=20261222j"></script>
+  <script src="js/app.js?v=20261222j"></script>
 </body>
 </html>

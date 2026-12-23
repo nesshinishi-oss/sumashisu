@@ -15,6 +15,7 @@
     mode: 'cpu',
     cpuLevel: 5,
     practice: false,
+    items: true,
     selectedChar: 'akane',
     charAuto: false,
     cpuChar: 'auto',
@@ -52,6 +53,7 @@
     try {
       state.cpuLevel = Math.min(9, Math.max(1, parseInt(localStorage.getItem('ss_level'), 10) || 5));
       state.practice = localStorage.getItem('ss_practice') === '1';
+      state.items = localStorage.getItem('ss_items') !== '0';
       const c = localStorage.getItem('ss_char');
       if (CHAR_IDS.indexOf(c) >= 0) state.selectedChar = c;
       state.charAuto = localStorage.getItem('ss_char_auto') === '1';
@@ -87,6 +89,11 @@
   function setPractice(on) {
     state.practice = !!on;
     saveSetting('ss_practice', state.practice ? '1' : '0');
+    updateLevelUI();
+  }
+  function setItems(on) {
+    state.items = !!on;
+    saveSetting('ss_items', state.items ? '1' : '0');
     updateLevelUI();
   }
   function selectChar(id) {
@@ -221,7 +228,7 @@
   function resetOnline() {
     const o = state.online;
     o.role = null; o.room = null; o.peer = null; o.queued = false; o.busy = false;
-    o.you = { name: state.playerName, charId: state.selectedChar, ready: false };
+    o.you = { name: state.playerName, charId: state.selectedChar, ready: false, items: state.items !== false };
     showQueued(false);
   }
 
@@ -294,8 +301,15 @@
         SS.Audio.sfx(msg.quick ? 'matchFound' : 'select');
         go('online');
         SS.UI.renderOnline(state);
-        if (msg.role === 'host') SS.UI.toast('ルーム ' + msg.room + ' を作成しました。コードを相手に伝えてください。', 'ok');
-        else SS.UI.toast('ルーム ' + msg.room + ' に参加しました。', 'ok');
+        if (msg.role === 'host') {
+          // ルール（ドロップアイテムのあり・なし）をホストからゲストへ共有する
+          o.you.items = state.items !== false;
+          state.net.send({ type: 'lobby', charId: o.you.charId, ready: false, items: state.items !== false });
+          SS.UI.renderOnline(state);
+          SS.UI.toast('ルーム ' + msg.room + ' を作成しました。コードを相手に伝えてください。', 'ok');
+        } else {
+          SS.UI.toast('ルーム ' + msg.room + ' に参加しました。', 'ok');
+        }
         break;
       }
       case 'queued':
@@ -330,7 +344,7 @@
           o.you.ready = false;
           if (o.peer) o.peer.ready = false;
         }
-        beginOnlineMatch(msg.players, msg.seed || 0, 1);
+        beginOnlineMatch(msg.players, msg.seed || 0, 1, msg.items);
         break;
       case 'in':
         if (msg.d) {
@@ -438,7 +452,7 @@
     state.ai = new SS.AI(state.cpuLevel, cpuChar);
     state.game = new SS.Game({
       mode: 'local', players: players, countdown: 3.2,
-      infiniteStocks: !!state.practice, onEvent: handleGameEvent
+      infiniteStocks: !!state.practice, items: state.items !== false, onEvent: handleGameEvent
     });
     state.game.onEvent = handleGameEvent;
     go('battle');
@@ -449,7 +463,7 @@
     const pauseRestart = $('btn-pause-restart'); if (pauseRestart) pauseRestart.classList.remove('hidden');
   }
 
-  function beginOnlineMatch(players, seed, pov) {
+  function beginOnlineMatch(players, seed, pov, items) {
     resetMatchState();
     state.mode = 'online'; state.pov = pov;
     const fixed = players.map(function (p, i) {
@@ -461,7 +475,10 @@
     });
     state.guestInput = Object.assign({}, EMPTY_INPUT);
     state.guestPress = { jumpP: false, jP: false, kP: false, lP: false };
-    state.game = new SS.Game({ mode: pov === 0 ? 'online-host' : 'online-guest', players: fixed, countdown: 3.2, onEvent: handleGameEvent });
+    state.game = new SS.Game({
+      mode: pov === 0 ? 'online-host' : 'online-guest', players: fixed, countdown: 3.2,
+      items: items !== false, onEvent: handleGameEvent
+    });
     state.game.onEvent = handleGameEvent;
     go('battle');
     state.renderer.resize();
@@ -484,12 +501,12 @@
       { charId: o.you.charId, name: o.you.name || state.playerName, isCPU: false },
       { charId: o.peer.charId, name: o.peer.name || 'ゲスト', isCPU: false }
     ];
-    const payload = { type: 'start', seed: randomSeed(), players: players, rematch: state.rematchCount++ };
+    const payload = { type: 'start', seed: randomSeed(), players: players, items: state.items !== false, rematch: state.rematchCount++ };
     if (!state.net.send(payload)) { SS.UI.toast('送信に失敗しました。接続を確認してください。', 'error'); return; }
     o.you.ready = false;
     o.peer.ready = false;
     SS.Audio.sfx('go');
-    beginOnlineMatch(players, payload.seed, 0);
+    beginOnlineMatch(players, payload.seed, 0, payload.items);
   }
 
   /* =========================================================
@@ -510,6 +527,9 @@
       case 'armor': A.sfx('armor'); break;
       case 'clash': A.sfx('clash'); break;
       case 'starBlock': A.sfx('starBlock'); break;
+      case 'comboBig': A.sfx('comboBig', { n: ev.n }); break;
+      case 'lastStock': A.sfx('lastStock'); break;
+      case 'itemWarn': A.sfx('itemWarn'); break;
       case 'itemSpawn': break;
       case 'itemLand': A.sfx('itemLand'); break;
       case 'itemPickup': A.sfx('itemPickup', { kind: ev.kind }); break;
@@ -693,6 +713,21 @@
     };
     on('btn-practice-home', 'click', togglePractice);
     on('btn-practice-select', 'click', togglePractice);
+    const toggleItems = function () {
+      setItems(!state.items);
+      SS.Audio.unlock(); SS.Audio.sfx(state.items ? 'select' : 'back');
+    };
+    on('btn-items-home', 'click', toggleItems);
+    on('btn-items-select', 'click', toggleItems);
+    on('btn-items-lobby', 'click', function () {
+      const o = state.online;
+      if (o.role !== 'host') return;
+      setItems(!state.items);
+      SS.Audio.unlock(); SS.Audio.sfx(state.items ? 'select' : 'back');
+      if (o.you) { o.you.items = state.items !== false; o.you.ready = false; }
+      if (o.room) state.net.send({ type: 'lobby', ready: false, charId: o.you ? o.you.charId : state.selectedChar, items: state.items !== false });
+      SS.UI.renderOnline(state);
+    });
     const roster = $('roster-grid');
     if (roster) roster.addEventListener('click', function (e) {
       const b = e.target.closest ? e.target.closest('[data-pick-char]') : null;
@@ -937,8 +972,8 @@
     state.result = null; state.resultShown = false;
     state.paused = false;
     const po = $('pause-overlay'); if (po) po.classList.add('hidden');
-    // 準備状態をリセットし、最新のキャラクター情報を相手と共有する
-    state.net.send({ type: 'lobby', ready: false, charId: o.you.charId });
+    // 準備状態をリセットし、最新のキャラクター情報・ルールを相手と共有する
+    state.net.send({ type: 'lobby', ready: false, charId: o.you.charId, items: state.items !== false });
     go('online');
     SS.UI.renderOnline(state);
     return true;
@@ -1220,7 +1255,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222i');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222j');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
@@ -1236,7 +1271,7 @@
     state.input.onKey = onGlobalKey;
     state.renderer = new SS.Renderer($('game-canvas'));
     state.net = new SS.Net({ onState: onNetState, onMessage: onMessage, onClose: onNetClose, onRtt: onRtt });
-    state.online.you = { name: state.playerName, charId: state.selectedChar, ready: false };
+    state.online.you = { name: state.playerName, charId: state.selectedChar, ready: false, items: state.items !== false };
 
     if (root.matchMedia && root.matchMedia('(pointer: coarse)').matches) doc.body.classList.add('touch-device');
     if ('ontouchstart' in root && root.navigator && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) doc.body.classList.add('touch-device');

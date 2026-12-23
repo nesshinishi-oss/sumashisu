@@ -114,11 +114,24 @@
       toggles[i].classList.toggle('on', practice);
       toggles[i].setAttribute('aria-pressed', practice ? 'true' : 'false');
     }
+    const itemsOn = state.items !== false;
+    const itemToggles = document.querySelectorAll('.item-toggle:not(.lobby-item-toggle)');
+    for (let i = 0; i < itemToggles.length; i++) {
+      itemToggles[i].classList.toggle('on', itemsOn);
+      itemToggles[i].setAttribute('aria-pressed', itemsOn ? 'true' : 'false');
+      const small = itemToggles[i].querySelector('.pt-text small');
+      if (small) small.textContent = itemsOn
+        ? '強化アイテムが降ってくる ／ クラッシュあり'
+        : 'アイテムなしの真剣勝負';
+    }
+    const itemChip = document.getElementById('rule-chip-items');
+    if (itemChip) itemChip.textContent = itemsOn ? 'ドロップアイテム' : 'アイテムなし';
     const note = document.getElementById('detail-note');
     if (note) {
+      const itemNote = itemsOn ? 'アイテムあり' : 'アイテムなし';
       note.textContent = practice
-        ? '練習モード ／ 相手は動かない ／ ストック∞'
-        : ('相手: CPU Lv.' + lv + ' ／ 終点 ／ 3ストック');
+        ? ('練習モード ／ 相手は動かない ／ ストック∞ ／ ' + itemNote)
+        : ('相手: CPU Lv.' + lv + ' ／ 終点 ／ 3ストック ／ ' + itemNote);
     }
     const modeLabel = document.getElementById('select-mode-label');
     if (modeLabel) modeLabel.textContent = practice ? '練習モード' : 'CPU対戦';
@@ -326,6 +339,24 @@
       const bothReady = !!(o.you && o.you.ready && o.peer && o.peer.ready);
       startBtn.classList.toggle('hidden', !isHost);
       startBtn.disabled = !o.peer || o.busy || !bothReady;
+    }
+
+    // ドロップアイテムのあり・なし（ホストが設定。ゲストにはホストの設定を表示）
+    const hostItems = o.role === 'host'
+      ? (state.items !== false)
+      : (o.peer && typeof o.peer.items === 'boolean' ? o.peer.items : (state.items !== false));
+    const itemBtn = document.getElementById('btn-items-lobby');
+    if (itemBtn) {
+      const isHost = o.role === 'host';
+      itemBtn.classList.toggle('on', hostItems);
+      itemBtn.setAttribute('aria-pressed', hostItems ? 'true' : 'false');
+      itemBtn.disabled = !isHost;
+      const itemNote = document.getElementById('lobby-items-note');
+      if (itemNote) {
+        itemNote.textContent = isHost
+          ? (hostItems ? 'あり：強化アイテムが降る ／ クリックで切替' : 'なし：真剣勝負 ／ クリックで切替')
+          : ('ホストの設定：' + (hostItems ? 'アイテムあり' : 'アイテムなし'));
+      }
     }
 
     const grid = document.getElementById('lobby-char-grid');

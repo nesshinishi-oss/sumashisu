@@ -31,6 +31,7 @@
     fallGravity: 900,
     maxFall: 620,
     lifetime: 12.0,
+    warnLead: 1.35,
     heal: 40,
     starTime: 4.5,
     hasteTime: 8.0,
@@ -116,13 +117,20 @@
     constructor(opts) {
       opts = opts || {};
       this.mode = opts.mode || 'local'; // 'local' | 'online-host' | 'online-guest'
-      this.settings = { stocks: 3, infiniteStocks: !!opts.infiniteStocks, countdown: opts.countdown != null ? opts.countdown : 3.2 };
+      this.settings = {
+        stocks: 3,
+        infiniteStocks: !!opts.infiniteStocks,
+        countdown: opts.countdown != null ? opts.countdown : 3.2,
+        items: opts.items !== false
+      };
       this.fighters = (opts.players || []).map((p, i) => this.makeFighter(p, i));
       this.projectiles = [];
       this.items = [];
       this.nextItemId = 1;
       this.itemTimer = 0;
       this.nextItemAt = ITEM.firstAt + Math.random() * 1.5;
+      this.nextItemX = null;
+      this.itemWarned = false;
       this.vfx = [];
       this.particles = [];
       this.events = [];
@@ -862,6 +870,9 @@
         type: 'ko', c: f.charId, x: blastX, y: blastY, ox: oldX, oy: oldY,
         side: side, stocks: f.stocks, by: f.lastHitBy, eliminated: f.stocks <= 0
       });
+      if (!this.settings.infiniteStocks && f.stocks === 1) {
+        this.emit({ type: 'lastStock', c: f.charId, side: side });
+      }
       this.flash = Math.max(this.flash, 0.55);
       this.shake = Math.max(this.shake, 20);
       this.hitFreeze = Math.max(this.hitFreeze, 0.12);
@@ -1033,11 +1044,15 @@
         this.hitFreeze = Math.max(this.hitFreeze, Math.min(0.085, freeze));
       }
 
+      const comboN = victim.comboCount || 1;
       this.emit({
         type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
         heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb),
-        combo: victim.comboCount || 1
+        combo: comboN
       });
+      if (comboN === 3 || comboN === 5 || comboN === 8 || comboN === 12) {
+        this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId });
+      }
       return true;
     }
 
@@ -1390,17 +1405,34 @@
       }
     }
 
+    pickItemX() {
+      const span = (STAGE.x2 - STAGE.x1) - 170;
+      return STAGE.x1 + 85 + Math.random() * Math.max(1, span);
+    }
+
     updateItems(dt) {
+      // アイテムなしのルールでは降らせない
+      if (!this.settings.items) return;
       // 一定間隔で最大 ITEM.max 個まで降らせる
       this.itemTimer += dt;
+      // 降下前に光のビーコンで予告する
+      if (!this.itemWarned && this.itemTimer >= this.nextItemAt - ITEM.warnLead && this.items.length < ITEM.max) {
+        this.itemWarned = true;
+        // 枠が空くのを待っていた場合も、ここから必ず予告時間を確保してから降らせる
+        if (this.itemTimer > this.nextItemAt - ITEM.warnLead) this.itemTimer = this.nextItemAt - ITEM.warnLead;
+        if (this.nextItemX == null) this.nextItemX = this.pickItemX();
+        this.emit({ type: 'itemWarn', x: this.nextItemX, y: -30 });
+      }
       if (this.itemTimer >= this.nextItemAt && this.items.length < ITEM.max) {
         this.itemTimer = 0;
+        this.itemWarned = false;
         this.nextItemAt = ITEM.intervalMin + Math.random() * (ITEM.intervalMax - ITEM.intervalMin);
         const kind = ITEM_KINDS[Math.floor(Math.random() * ITEM_KINDS.length)];
-        const span = (STAGE.x2 - STAGE.x1) - 170;
+        const x = this.nextItemX != null ? this.nextItemX : this.pickItemX();
+        this.nextItemX = null;
         const it = {
           id: this.nextItemId++, kind: kind,
-          x: STAGE.x1 + 85 + Math.random() * Math.max(1, span),
+          x: x,
           y: -36, vy: 0, landed: false, dead: false,
           age: 0, phase: Math.random() * 6.28
         };
@@ -1466,11 +1498,20 @@
           if (ev.heavy) this.flash = Math.max(this.flash, 0.12);
           const col = ev.armored ? '#ffe36e' : (SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffffff');
           this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored);
+          if (ev.heavy && !ev.armored) {
+            this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#fff3c4', t: 0, dur: 0.3, r0: 16, r1: 88 });
+          }
           if (ev.combo >= 2) {
             this.vfx.push({
               type: 'combo', x: ev.x, y: ev.y - 72 - Math.min(26, (ev.combo - 2) * 5), n: ev.combo, color: col,
               t: 0, dur: 0.62
             });
+          }
+          // コンボの節目は画面全体で盛り上げる
+          if (ev.combo === 3 || ev.combo === 5 || ev.combo === 8 || ev.combo === 12) {
+            this.vfx.push({ type: 'comboBig', n: ev.combo, color: col, t: 0, dur: 1.05 });
+            this.flash = Math.max(this.flash, 0.08);
+            this.shake = Math.max(this.shake, ev.combo >= 8 ? 10 : 7);
           }
         } else if (ev.type === 'ko') {
           this.flash = Math.max(this.flash, 0.55);
@@ -1548,6 +1589,13 @@
               rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12
             });
           }
+        } else if (ev.type === 'lastStock') {
+          this.vfx.push({ type: 'lastStock', charId: ev.c, side: ev.side, t: 0, dur: 1.3 });
+          this.flash = Math.max(this.flash, 0.14);
+          this.shake = Math.max(this.shake, 8);
+        } else if (ev.type === 'itemWarn') {
+          this.vfx.push({ type: 'itemWarn', x: ev.x, t: 0, dur: ITEM.warnLead, color: '#ffe36e' });
+          this.vfx.push({ type: 'ring', x: ev.x, y: 532, color: '#ffe36e', t: 0, dur: 0.45, r0: 10, r1: 64 });
         } else if (ev.type === 'itemSpawn') {
           const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
           this.vfx.push({ type: 'ring', x: ev.x, y: 26, color: info.color, t: 0, dur: 0.45, r0: 8, r1: 72 });
@@ -1576,6 +1624,8 @@
         } else if (ev.type === 'itemGone') {
           const info = ITEM_INFO[ev.kind] || ITEM_INFO.heal;
           this.spawnDust(ev.x, ev.y, 4, info.glow, 0.6);
+        } else if (ev.type === 'gameover') {
+          this.flash = Math.max(this.flash, 0.2);
         }
       }
       if (this.onEvent) {
