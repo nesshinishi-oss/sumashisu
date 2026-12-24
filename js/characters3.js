@@ -587,8 +587,8 @@
    * --------------------------------------------------------- */
   const pururu = {
     id: 'pururu', name: 'プルル', reading: 'PURURU', title: 'ぷるぷるの粘体娘',
-    catch: '「ぷるんって弾けたら、ふたつに増えちゃうよ〜。」',
-    profile: '飛ばしたスライム弾が当たると二つに分裂する粘体娘。とても軽くて動き回れるが、吹っ飛ばされやすい。',
+    catch: '「ぷるんって弾けたら、増えちゃうよ〜。」',
+    profile: '飛ばしたスライム弾が当たると分裂する粘体娘。とても軽くて動き回れるが、吹っ飛ばされやすい。',
     theme: 'slime',
     colors: { main: '#7ff0c2', sub: '#a8e6ff', dark: '#1d4a4a', light: '#effff9', glow: '#9ff5d6', skin: '#f0fff8', hair: '#7ff0c2', hair2: '#a8e6ff' },
     stats: { weight: 78, runSpeed: 470, airSpeed: 430, jumpVel: 850, airJumpVel: 900, gravity: 1950, fallSpeed: 880, hurtW: 34, hurtH: 74, height: 72 },
@@ -825,10 +825,10 @@
       k_ground: { blastScale: { w: 1.6, h: 1.6 } }
     },
     pururu: {
-      k_ground: { proj: { split: 4, splitUp: 1.35, splitSpeed: 560, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 26 } },
-      k_ground_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
-      k_air_forward: { proj: { split: 3, splitUp: 1.30, splitSpeed: 540, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
-      k_air_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } }
+      k_ground: { proj: { split: 6, splitUp: 1.35, splitSpeed: 560, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 26 } },
+      k_ground_back: { proj: { split: 5, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_forward: { proj: { split: 5, splitUp: 1.30, splitSpeed: 540, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_back: { proj: { split: 5, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } }
     }
   };
 
