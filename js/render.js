@@ -2585,38 +2585,57 @@
         }
       }
 
-      // 状態異常バッジ
+      // 状態異常バッジ（複数同時でも重ならないよう下段に折り返して並べる）
+      const ST_DEFS = [
+        ['freeze', '氷結', '#9fe8ff'], ['root', '拘束', '#8fe08f'],
+        ['shock', '感電', '#ffe36e'], ['burn', '燃焼', '#ff9a5c'],
+        ['poison', '毒', '#c79bff'], ['bleed', '出血', '#ff5f7f'],
+        ['curse', '呪い', '#c98bff'], ['confuse', '混乱', '#ffb3dd'],
+        ['silence', '封印', '#8fe3ff'], ['slow', '鈍足', '#8fc6ff'],
+        ['mark', 'マーク', '#ff9a9c']
+      ];
       const st = f.status;
+      let statusRows = 0;
       if (st && !f.dead) {
-        const ST_DEFS = [
-          ['freeze', '氷結', '#9fe8ff'], ['root', '拘束', '#8fe08f'],
-          ['shock', '感電', '#ffe36e'], ['burn', '燃焼', '#ff9a5c'],
-          ['poison', '毒', '#c79bff'], ['bleed', '出血', '#ff5f7f'],
-          ['curse', '呪い', '#c98bff'], ['confuse', '混乱', '#ffb3dd'],
-          ['silence', '封印', '#8fe3ff'], ['slow', '鈍足', '#8fc6ff'],
-          ['mark', 'マーク', '#ff9a9c']
-        ];
-        let pick = null;
-        for (let i = 0; i < ST_DEFS.length; i++) {
-          if (st[ST_DEFS[i][0]] > 0) { pick = ST_DEFS[i]; break; }
-        }
-        if (pick) {
+        const active = ST_DEFS.filter(function (d) { return st[d[0]] > 0; });
+        if (active.length) {
           ctx.save();
-          ctx.font = '800 12px "M PLUS Rounded 1c", sans-serif';
-          ctx.textAlign = side === 0 ? 'left' : 'right';
+          ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+          ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const bw = 52;
-          const bx = side === 0 ? tx + 80 : tx - 80;
-          ctx.fillStyle = 'rgba(16,10,44,0.82)';
-          rr(ctx, side === 0 ? bx : bx - bw, y + 55, bw, 19, 9); ctx.fill();
-          ctx.strokeStyle = pick[2]; ctx.lineWidth = 1; ctx.stroke();
-          ctx.fillStyle = pick[2];
-          ctx.fillText(pick[1], side === 0 ? bx + 9 : bx - 9, y + 65);
+          const rowH = 21, gap = 5, maxW = w - 16;
+          const ordered = side === 0 ? active : active.slice().reverse();
+          let row = 0, used = 0;
+          let rowTop = y + h + 6;
+          let px = side === 0 ? x + 8 : x + w - 8;
+          for (let i = 0; i < ordered.length; i++) {
+            const def = ordered[i];
+            const bw = Math.max(48, Math.ceil(ctx.measureText(def[1]).width) + 18);
+            if (used > 0 && used + bw > maxW) {
+              row++;
+              used = 0;
+              rowTop += rowH + 4;
+              px = side === 0 ? x + 8 : x + w - 8;
+            }
+            const bx = side === 0 ? px : px - bw;
+            ctx.fillStyle = 'rgba(16,10,44,0.86)';
+            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
+            ctx.fillStyle = hexA(def[2], 0.16);
+            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
+            ctx.strokeStyle = def[2]; ctx.lineWidth = 1.2;
+            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.stroke();
+            ctx.fillStyle = def[2];
+            ctx.fillText(def[1], bx + bw / 2, rowTop + rowH / 2 + 0.5);
+            used += bw + gap;
+            px += side === 0 ? bw + gap : -(bw + gap);
+          }
+          statusRows = row + 1;
           ctx.restore();
         }
       }
+      const hudShift = statusRows * (21 + 4);
 
-      // アイテム効果の残り時間バッジ（パネル内側の下に並べる）
+      // アイテム効果の残り時間バッジ（状態異常バッジの下に並べる）
       if (!f.dead && (f.star > 0 || f.power > 0 || f.haste > 0)) {
         const buffs = [];
         if (f.star > 0) buffs.push(['★', 'むてき', '#ffe36e', f.star, 4.5]);
@@ -2625,7 +2644,7 @@
         ctx.save();
         ctx.textBaseline = 'middle';
         let bx = side === 0 ? x + w - 10 : x + 10;
-        const by = y + h + 18;
+        const by = y + h + 18 + hudShift;
         for (let bi = 0; bi < buffs.length; bi++) {
           const b = buffs[bi];
           const label = b[0] + ' ' + b[1] + ' ' + Math.ceil(b[3]) + 's';
@@ -2672,7 +2691,7 @@
 
       // コンボ表示
       if (f.comboCount >= 2 && f.comboTimer > 0 && !f.dead) {
-        const cy = y + h + 12;
+        const cy = y + h + 12 + hudShift + ((f.star > 0 || f.power > 0 || f.haste > 0) ? 25 : 0);
         const ax = side === 0 ? x + 14 : x + w - 14;
         ctx.textAlign = side === 0 ? 'left' : 'right';
         ctx.font = '900 22px "M PLUS Rounded 1c", sans-serif';

@@ -646,10 +646,11 @@
       : { t0: t0, t1: t1 };
   };
 
-  /* 技の攻撃判定が終わったあとの硬直だけを倍率で延長する */
-  SS.applyRecoveryLag = function (char, mul) {
+  /* 技の攻撃判定が終わったあとの硬直だけを倍率で延長・短縮する（except の技は除外） */
+  SS.applyRecoveryLag = function (char, mul, except) {
     if (!char || !char.moves || !mul || mul === 1) return;
     Object.keys(char.moves).forEach(function (k) {
+      if (except && except.indexOf(k) >= 0) return;
       const mv = char.moves[k];
       if (!mv) return;
       let last = 0;

@@ -657,7 +657,7 @@
     },
     meru: {
       k_ground: { status: { type: 'silence', dur: 2.0 } },
-      k_ground_forward: { status: { type: 'silence', dur: 0.8 }, teleport: { t: 0.09, dx: 110 }, invuln: { t0: 0.06, t1: 0.16 } },
+      k_ground_forward: { status: { type: 'silence', dur: 0.8 }, hitScale: { w: 1.55, h: 1.35 }, teleport: { t: 0.09, dx: 110 }, invuln: { t0: 0.06, t1: 0.16 } },
       k_ground_back: { status: { type: 'silence', dur: 0.8 }, teleport: { t: 0.07, dx: -120 }, invuln: { t0: 0.05, t1: 0.14 } },
       k_air_forward: { status: { type: 'silence', dur: 1.4 } },
       k_air_back: { status: { type: 'silence', dur: 1.4 } },
@@ -688,6 +688,12 @@
       l: { status: { type: 'burn', dur: 1.4, dps: 1.8 } }
     },
     nene: {
+      j_ground: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_back: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_back: { hitScale: { w: 1.35, h: 1.25 } },
       k_ground: { status: { type: 'confuse', dur: 2.0 } },
       k_ground_forward: { status: { type: 'confuse', dur: 0.9 } },
       k_ground_back: { status: { type: 'confuse', dur: 1.5 } },
@@ -718,6 +724,12 @@
       l: { status: { type: 'slow', dur: 0.8 } }
     },
     nefer: {
+      j_ground: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_back: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_back: { hitScale: { w: 1.35, h: 1.25 } },
       k_ground: { status: { type: 'root', dur: 0.9 } },
       k_ground_forward: { status: { type: 'root', dur: 0.55 } },
       k_ground_back: { status: { type: 'root', dur: 0.7 } },
@@ -741,7 +753,21 @@
       k_air_back: { status: { type: 'slow', dur: 1.2 } },
       l: { status: { type: 'slow', dur: 1.0 } }
     },
+    haruka: {
+      j_ground: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_back: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_back: { hitScale: { w: 1.35, h: 1.25 } }
+    },
     kururi: {
+      j_ground: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_ground_back: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_forward: { hitScale: { w: 1.35, h: 1.25 } },
+      j_air_back: { hitScale: { w: 1.35, h: 1.25 } },
       k_ground: { status: { type: 'slow', dur: 1.2 } },
       k_ground_forward: { status: { type: 'slow', dur: 0.8 } },
       k_ground_back: { status: { type: 'slow', dur: 0.9 } },
@@ -767,6 +793,9 @@
 
   /* ---- 飛び道具の個性（追加20キャラ） ---- */
   const PROJ_TRAITS = {
+    mitsuba: {
+      '*': { proj: { grow: 115, growMax: 4.5 } }
+    },
     rouge: {
       '*': { proj: { lifesteal: 0.4 } },
       k_ground: { proj: { homing: 320 } }
@@ -775,11 +804,20 @@
       '*': { proj: { split: 2, splitKind: 'prism', splitSpread: 0.7, splitSpeed: 360 } },
       k_ground: { proj: { split: 0, beam: true } }
     },
+    nefer: {
+      '*': { proj: { status2: { type: 'mark', dur: 2.0 } } }
+    },
     haruka: {
       k_ground: { proj: { boomDelay: 0.38, boomDecel: 480, pierce: true } }
     },
     kururi: {
       '*': { proj: { wobble: 6 } }
+    },
+    pururu: {
+      k_ground: { proj: { split: 3, splitSpread: 0.95, splitSpeed: 580, splitLife: 0.60, splitJitter: 0.18, splitSpeedVar: 0.20 } },
+      k_ground_back: { proj: { split: 2, splitSpread: 1.6, splitSpeed: 500, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.18 } },
+      k_air_forward: { proj: { split: 2, splitSpread: 1.7, splitSpeed: 520, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.20 } },
+      k_air_back: { proj: { split: 2, splitSpread: 1.6, splitSpeed: 500, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.18 } }
     }
   };
 
@@ -797,6 +835,10 @@
     SS.CHAR_BY_ID[c.id] = c;
   });
   if (SS.applyProjectileBalance) extras.forEach(function (c) { SS.applyProjectileBalance(c); });
+  // スミレは墨染め弾(k_ground)以外の技の後隙を半分にする
+  if (SS.applyRecoveryLag && SS.CHAR_BY_ID.sumire) {
+    SS.applyRecoveryLag(SS.CHAR_BY_ID.sumire, 0.5, ['k_ground']);
+  }
   if (SS.applyRecoveryArmor) {
     SS.CHARACTERS.forEach(function (c) { SS.applyRecoveryArmor(c); });
   }

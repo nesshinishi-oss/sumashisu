@@ -1115,7 +1115,9 @@
       if (!victim || victim.dead || !status || !status.type) return;
       const s = victim.status;
       if (!s) return;
-      const dur = status.dur != null ? status.dur : 1.0;
+      let dur = status.dur != null ? status.dur : 1.0;
+      // ティアが付与する状態異常は効果時間2倍
+      if (attacker && attacker.charId === 'tia') dur *= 2;
       const type = status.type;
       if (type === 'burn') {
         s.burn = Math.max(s.burn, dur);
@@ -1151,7 +1153,8 @@
         s.confuse = Math.max(s.confuse, dur * 0.5);
         victim.vx *= 0.75;
       } else if (type === 'silence') {
-        s.silence = Math.max(s.silence, dur);
+        // 封印は全体的に効果時間75%へ短縮
+        s.silence = Math.max(s.silence, dur * 0.75);
       } else if (type === 'mark') {
         s.mark = Math.max(s.mark, dur);
         // 時限爆弾: 爆発時のダメージ・吹っ飛ばしと、発生元の情報を保存
@@ -1162,7 +1165,9 @@
         s.markBy = attacker ? attacker.id : -1;
         s.markDir = attacker ? (victim.x >= attacker.x ? 1 : -1) : 1;
       }
-      const effDur = type === 'confuse' ? dur * 0.5 : dur;
+      let effDur = dur;
+      if (type === 'confuse') effDur = dur * 0.5;
+      else if (type === 'silence') effDur = dur * 0.75;
       this.emit({ type: 'status', c: victim.charId, by: attacker ? attacker.id : -1, status: type, dur: effDur, x: victim.x, y: victim.y - 46 });
     }
 
@@ -1209,10 +1214,13 @@
         waveAmp: spec.waveAmp || 0, waveFreq: spec.waveFreq || 8,
         accel: spec.accel || 0, maxSpeed: spec.maxSpeed || 1400,
         bounce: spec.bounce || 0, bounceDamp: spec.bounceDamp || 0.62,
-        growRate: spec.grow || 0,
+        growRate: spec.grow || 0, growMax: spec.growMax || 2.4,
         split: spec.split || 0, splitKind: spec.splitKind || '',
         splitSpread: spec.splitSpread != null ? spec.splitSpread : 0.55,
-        splitSpeed: spec.splitSpeed || 380, splitDone: false,
+        splitSpeed: spec.splitSpeed || 380, splitLife: spec.splitLife || 0.42,
+        splitJitter: spec.splitJitter || 0, splitSpeedVar: spec.splitSpeedVar || 0,
+        splitLift: spec.splitLift != null ? spec.splitLift : 40,
+        splitDone: false,
         blinkInt: spec.blinkInt || 0, blinkDist: spec.blinkDist || 60, blinkCount: 0,
         timeStopAt: spec.timeStopAt != null ? spec.timeStopAt : 0,
         timeStopDur: spec.timeStopDur || 0,
@@ -1271,16 +1279,24 @@
       const baseVx = parent.vx || parent.dirSign * 360;
       const baseAng = Math.atan2(parent.vy || 0, baseVx);
       const sp = parent.splitSpeed || 380;
+      const baseSpread = parent.splitSpread != null ? parent.splitSpread : 0.55;
+      const jitter = parent.splitJitter || 0;
+      const speedVar = parent.splitSpeedVar || 0;
+      const childLife = parent.splitLife != null ? parent.splitLife : 0.42;
+      const lift = parent.splitLift != null ? parent.splitLift : 40;
       for (let i = 0; i < n; i++) {
-        const off = n === 1 ? 0 : (i - (n - 1) / 2) * parent.splitSpread;
+        const seed = (parent.id || 0) * 12.9898 + (parent.phase || 0) * 3.7 + i * 78.233;
+        const jit = jitter ? Math.sin(seed) * jitter : 0;
+        const off = (n === 1 ? 0 : (i - (n - 1) / 2) * baseSpread) + jit;
         const ang = baseAng + off;
+        const spd = sp * (speedVar ? 1 + Math.sin(seed * 1.618 + 1.3) * speedVar : 1);
         this.spawnChild(parent, {
           kind: kind, x: x, y: y,
-          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
+          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - lift,
           w: Math.max(14, parent.w * 0.52), h: Math.max(14, parent.h * 0.52),
           damage: Math.max(1, Math.round(parent.damage * 0.5 * 100) / 100),
           bkb: parent.bkb * 0.5, kbg: parent.kbg * 0.5,
-          angle: parent.angle, life: 0.42, status: parent.status, status2: parent.status2
+          angle: parent.angle, life: childLife, status: parent.status, status2: parent.status2
         });
       }
       this.emit({ type: 'projSplit', c: parent.charId, kind: kind, x: x, y: y });
@@ -1459,8 +1475,9 @@
           }
           // 成長する弾
           if (p.growRate > 0) {
-            p.w = Math.min(p.w0 * 2.4, p.w + p.growRate * dt);
-            p.h = Math.min(p.h0 * 2.4, p.h + p.growRate * dt);
+            const gm = p.growMax || 2.4;
+            p.w = Math.min(p.w0 * gm, p.w + p.growRate * dt);
+            p.h = Math.min(p.h0 * gm, p.h + p.growRate * dt);
             p.gs = p.w / p.w0;
           }
         }
