@@ -451,12 +451,12 @@
       air: { hits: 2, dmg: [3, 6], size: 0.98 },
       airF: { dmg: 9, w: 76, h: 64 },
       airB: { dmg: 9, w: 80, h: 68 },
-      kGround: { dur: 0.54, proj: { ox: 56, oy: -52, speed: 540, vAngle: 0, w: 42, h: 42, life: 1.1, damage: 6, angle: 30, bkb: 290, kbg: 3.2, gravity: 240, blast: { kind: 'flask', w: 124, h: 104, life: 0.18, damageMul: 1.35 } } },
+      kGround: { dur: 0.54, proj: { ox: 56, oy: -52, speed: 540, vAngle: 0, w: 42, h: 42, life: 1.1, damage: 18, angle: 30, bkb: 290, kbg: 3.2, gravity: 240, blast: { kind: 'flask', w: 124, h: 104, life: 0.18, damageMul: 1.35 } } },
       kGF: { vx: 480, dmg: 11, dur: 0.56, w: 84, h: 62 },
-      kGB: { dmg: 9, proj: { ox: -48, oy: -46, speed: 480, vAngle: 18, w: 38, h: 38, life: 1.0, damage: 5, angle: 32, bkb: 285, kbg: 3.1, gravity: 420 } },
+      kGB: { dmg: 9, proj: { ox: -48, oy: -46, speed: 480, vAngle: 18, w: 38, h: 38, life: 1.0, damage: 15, angle: 32, bkb: 285, kbg: 3.1, gravity: 420 } },
       kAir: { lift: -170, dmg: 8, w: 116, h: 88 },
-      kAF: { proj: { ox: 42, oy: -52, speed: 500, vAngle: -16, w: 38, h: 38, life: 1.0, damage: 6, angle: 38, bkb: 290, kbg: 3.4, gravity: 260 }, lift: -80 },
-      kAB: { proj: { ox: -44, oy: -46, speed: 470, vAngle: 14, w: 36, h: 36, life: 0.95, damage: 5, angle: 34, bkb: 285, kbg: 3.1, gravity: 380 } },
+      kAF: { proj: { ox: 42, oy: -52, speed: 500, vAngle: -16, w: 38, h: 38, life: 1.0, damage: 18, angle: 38, bkb: 290, kbg: 3.4, gravity: 260 }, lift: -80 },
+      kAB: { proj: { ox: -44, oy: -46, speed: 470, vAngle: 14, w: 36, h: 36, life: 0.95, damage: 15, angle: 34, bkb: 285, kbg: 3.1, gravity: 380 } },
       L: { vy: -940, vx: 90, drift: 0.95, dmg: 10, hw: 86, hh: 116 }
     }, ['調合三連', 'フラスコフラリッシュ', 'こぼれ返し', '攪拌スピン', '沈殿ダイブ', '後方調合', 'バーンフラスコ', '錬金ダッシュ', '後方ショック瓶', 'エクスプロージョン', '空中フリーズ瓶', '後方氷結瓶', '大錬成ライズ']),
     range: 60, projectileMove: 'k_ground', projRange: 560

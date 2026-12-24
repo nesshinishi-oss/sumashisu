@@ -357,7 +357,7 @@
     moves: buildMoves({
       speed: 0.99, power: 0.98, reach: 72, effect: 'slash', projKind: 'water',
       jab: { hits: 3, dmg: [4, 3, 7] },
-      fwd: { dmg: 10, vx: 130, w: 96, h: 60, y: -48 },
+      fwd: { dmg: 17, vx: 130, w: 96, h: 60, y: -48 },
       back: { dmg: 10, w: 94, h: 78 },
       air: { hits: 2, dmg: [4, 6], size: 1.06 },
       airF: { dmg: 10, w: 88, h: 64 },
