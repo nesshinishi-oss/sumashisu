@@ -36,7 +36,7 @@
     sora: 72, kagura: 65, prima: 63, nox: 59, lumina: 49,
     lin: 42, yuki: 40, noa: 39, mint: 30, raika: 28,
     flora: 14, marin: 12, akane: 11, titania: 6, garnet: 4,mitsuba:85, rei:50, kagerou:93, kuroha:62, rouge:35, meru:80, sumire:25, iris:94, hanabi:84, nene:54,
-    zara:93, fumika:98, ruri:28, nefer:84, tia:80, pati:44, haruka:54, kururi:80, rosalie:90, pururu:96
+    zara:93, fumika:98, ruri:28, nefer:84, tia:80, pati:44, haruka:54, kururi:80, rosalie:95, pururu:96
   };
 
   /* ---- 飛び道具を優先する近距離間合いの基準 ----

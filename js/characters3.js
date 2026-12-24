@@ -240,7 +240,7 @@
       air: { hits: 2, dmg: [3, 5], size: 0.98 },
       airF: { dmg: 10, w: 76, h: 64 },
       airB: { dmg: 10, w: 78, h: 68 },
-      kGround: { dur: 0.60, proj: { kind: 'prism', beam: true, ox: 24, oy: -52, speed: 0, vAngle: 0, w: 560, h: 28, life: 0.38, damage:5, angle: 34, bkb: 330, kbg: 4.8, rehit: 0.07, pierce: true, status: { type: 'silence', dur: 1.0 } } },
+      kGround: { dur: 1.35, proj: { kind: 'prism', beam: true, ox: 24, oy: -52, speed: 0, vAngle: 0, w: 620, h: 50, life: 0.4, damage:10, angle: 34, bkb: 1500, kbg: 0, rehit: 0.15, pierce: true} },
       kGF: { vx: 420, dmg: 10, dur: 0.54, w: 80, h: 62 },
       kGB: { dmg: 8, proj: { ox: -48, oy: -48, speed: 520, vAngle: 0, w: 36, h: 36, life: 0.95, damage: 5, angle: 32, bkb: 280, kbg: 3.0 } },
       kAir: { lift: -175, dmg: 7, w: 116, h: 88 },
@@ -679,7 +679,6 @@
       l: { status: { type: 'slow', dur: 1.2 } }
     },
     iris: {
-      k_ground: { status: { type: 'silence', dur: 1.0 } },
       k_ground_forward: { status: { type: 'silence', dur: 0.6 } },
       k_ground_back: { status: { type: 'silence', dur: 0.9 } },
       k_air_forward: { status: { type: 'silence', dur: 0.9 } },
