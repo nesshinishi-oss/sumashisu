@@ -35,8 +35,8 @@
     kanade: 100, giselle: 95, chrono: 88, archer: 82, mira: 75,
     sora: 72, kagura: 65, prima: 63, nox: 59, lumina: 49,
     lin: 42, yuki: 40, noa: 39, mint: 30, raika: 28,
-    flora: 14, marin: 12, akane: 11, titania: 6, garnet: 4,mitsuba:50, rei:50, kagerou:75, kuroha:62, rouge:35, meru:34, sumire:25, iris:89, hanabi:84, nene:54,
-    zara:75, fumika:80, ruri:48, nefer:55, tia:80, pati:44, haruka:54, kururi:70, rosalie:90, pururu:61
+    flora: 14, marin: 12, akane: 11, titania: 6, garnet: 4,mitsuba:85, rei:50, kagerou:93, kuroha:62, rouge:35, meru:34, sumire:25, iris:89, hanabi:84, nene:54,
+    zara:93, fumika:98, ruri:28, nefer:84, tia:80, pati:44, haruka:54, kururi:70, rosalie:90, pururu:61
   };
 
   /* ---- 飛び道具を優先する近距離間合いの基準 ----
