@@ -52,41 +52,41 @@
       j_ground: mv({
         name: '紅蓮三段斬り', pose: 'slash', dur: 0.48, drift: 0.2,
         hitboxes: [
-          { t0: 0.06, t1: 0.11, x: 44, y: -48, w: 58, h: 46, damage: 4, angle: 22, bkb: 270, kbg: 1.2, group: 'a' },
-          { t0: 0.15, t1: 0.20, x: 46, y: -48, w: 60, h: 46, damage: 3, angle: 22, bkb: 270, kbg: 1.0, group: 'b' },
-          { t0: 0.25, t1: 0.32, x: 54, y: -46, w: 70, h: 56, damage: 7, angle: 38, bkb: 335, kbg: 4.6, group: 'c' }
+          { t0: 0.06, t1: 0.11, x: 44, y: -48, w: 58, h: 46, damage: 6, angle: 22, bkb: 270, kbg: 1.2, group: 'a' },
+          { t0: 0.15, t1: 0.20, x: 46, y: -48, w: 60, h: 46, damage: 5, angle: 22, bkb: 270, kbg: 1.0, group: 'b' },
+          { t0: 0.25, t1: 0.32, x: 54, y: -46, w: 70, h: 56, damage: 9, angle: 38, bkb: 335, kbg: 4.6, group: 'c' }
         ]
       }),
       j_ground_forward: mv({
         name: '烈火斬', pose: 'slash', dur: 0.43, drift: 0.1,
         vel: [{ t: 0.04, vx: 180 }],
         hitboxes: [
-          { t0: 0.11, t1: 0.20, x: 62, y: -46, w: 82, h: 72, damage: 11, angle: 36, bkb: 345, kbg: 6.6 }
+          { t0: 0.11, t1: 0.20, x: 62, y: -46, w: 82, h: 72, damage: 13, angle: 36, bkb: 345, kbg: 6.6 }
         ]
       }),
       j_ground_back: mv({
         name: '返し炎刃', pose: 'spin', dur: 0.42, drift: 0.1,
         hitboxes: [
-          { t0: 0.10, t1: 0.20, x: -58, y: -50, w: 82, h: 74, damage: 10, angle: 42, bkb: 335, kbg: 6.1, dir: -1 }
+          { t0: 0.10, t1: 0.20, x: -58, y: -50, w: 82, h: 74, damage: 12, angle: 42, bkb: 335, kbg: 6.1, dir: -1 }
         ]
       }),
       j_air: mv({
         name: '紅蓮旋風', pose: 'spin', dur: 0.44, drift: 0.65, landingLag: 0.10,
         hitboxes: [
-          { t0: 0.07, t1: 0.13, x: 0, y: -48, w: 106, h: 74, damage: 5, angle: 45, bkb: 270, kbg: 2.0, group: 'a' },
-          { t0: 0.19, t1: 0.27, x: 0, y: -46, w: 114, h: 80, damage: 6, angle: 45, bkb: 310, kbg: 3.8, group: 'b' }
+          { t0: 0.07, t1: 0.13, x: 0, y: -48, w: 106, h: 74, damage: 7, angle: 45, bkb: 270, kbg: 2.0, group: 'a' },
+          { t0: 0.19, t1: 0.27, x: 0, y: -46, w: 114, h: 80, damage: 8, angle: 45, bkb: 310, kbg: 3.8, group: 'b' }
         ]
       }),
       j_air_forward: mv({
         name: '飛燕斬', pose: 'slash', dur: 0.42, drift: 0.55, landingLag: 0.10,
         hitboxes: [
-          { t0: 0.10, t1: 0.18, x: 54, y: -46, w: 76, h: 68, damage: 11, angle: 38, bkb: 335, kbg: 6.3 }
+          { t0: 0.10, t1: 0.18, x: 54, y: -46, w: 76, h: 68, damage: 13, angle: 38, bkb: 335, kbg: 6.3 }
         ]
       }),
       j_air_back: mv({
         name: '逆袈裟斬り', pose: 'slash', dur: 0.45, drift: 0.55, landingLag: 0.11,
         hitboxes: [
-          { t0: 0.11, t1: 0.21, x: -54, y: -46, w: 80, h: 74, damage: 12, angle: 42, bkb: 345, kbg: 7.0, dir: -1 }
+          { t0: 0.11, t1: 0.21, x: -54, y: -46, w: 80, h: 74, damage: 14, angle: 42, bkb: 345, kbg: 7.0, dir: -1 }
         ]
       }),
       k_ground: mv({
@@ -94,7 +94,7 @@
         events: [{ t: 0.04, type: 'cast' }, { t: 0.04, type: 'recoil', vx: -70 }],
         spawns: [{
           t: 0.04,
-          proj: { kind: 'fireball', ox: 46, oy: -52, speed: 640, vAngle: 0, w: 36, h: 36, life: 1.15, damage: 7, angle: 28, bkb: 285, kbg: 3.2 }
+          proj: { kind: 'fireball', ox: 46, oy: -52, speed: 640, vAngle: 0, w: 36, h: 36, life: 1.15, damage: 15, angle: 28, bkb: 285, kbg: 3.2 }
         }]
       }),
       k_ground_forward: mv({
@@ -102,25 +102,25 @@
         events: [{ t: 0.04, type: 'lunge' }],
         vel: [{ t: 0.04, vx: 0 }, { t: 0.13, vx: 590 }, { t: 0.34, vx: 140 }],
         hitboxes: [
-          { t0: 0.13, t1: 0.32, x: 38, y: -50, w: 86, h: 66, damage: 13, angle: 38, bkb: 375, kbg: 7.9 }
+          { t0: 0.13, t1: 0.32, x: 38, y: -50, w: 86, h: 66, damage: 15, angle: 38, bkb: 375, kbg: 7.9 }
         ]
       }),
       k_ground_back: mv({
         name: '焼野原', pose: 'spin', dur: 0.50, drift: 0.1,
         events: [{ t: 0.08, type: 'cast' }],
         hitboxes: [
-          { t0: 0.11, t1: 0.20, x: -54, y: -46, w: 74, h: 66, damage: 10, angle: 42, bkb: 335, kbg: 6.0, dir: -1 }
+          { t0: 0.11, t1: 0.20, x: -54, y: -46, w: 74, h: 66, damage: 12, angle: 42, bkb: 335, kbg: 6.0, dir: -1 }
         ],
         spawns: [{
           t: 0.09,
-          proj: { kind: 'fireball', ox: -40, oy: -30, speed: 500, vAngle: 0, dir: -1, w: 34, h: 32, life: 0.75, damage: 6, angle: 32, bkb: 280, kbg: 3.0 }
+          proj: { kind: 'fireball', ox: -40, oy: -30, speed: 500, vAngle: 0, dir: -1, w: 34, h: 32, life: 0.75, damage: 7, angle: 32, bkb: 280, kbg: 3.0 }
         }]
       }),
       k_air: mv({
         name: '鳳翼', pose: 'burst', dur: 0.46, drift: 0.7, landingLag: 0.10,
         events: [{ t: 0.10, type: 'lift', vy: -170 }, { t: 0.10, type: 'cast' }],
         hitboxes: [
-          { t0: 0.11, t1: 0.23, x: 0, y: -46, w: 124, h: 94, damage: 9, angle: 55, bkb: 325, kbg: 5.3 }
+          { t0: 0.11, t1: 0.23, x: 0, y: -46, w: 124, h: 94, damage: 13, angle: 55, bkb: 325, kbg: 5.3 }
         ]
       }),
       k_air_forward: mv({
@@ -128,21 +128,21 @@
         events: [{ t: 0.07, type: 'lunge', air: true }],
         vel: [{ t: 0.08, vx: 540, vy: -80 }],
         hitboxes: [
-          { t0: 0.08, t1: 0.25, x: 46, y: -48, w: 90, h: 68, damage: 11, angle: 35, bkb: 335, kbg: 6.5 }
+          { t0: 0.08, t1: 0.25, x: 46, y: -48, w: 90, h: 68, damage: 14, angle: 35, bkb: 335, kbg: 6.5 }
         ]
       }),
       k_air_back: mv({
         name: '火車', pose: 'spin', dur: 0.46, drift: 0.5, landingLag: 0.11,
         vel: [{ t: 0.06, vx: -150, vy: -50 }],
         hitboxes: [
-          { t0: 0.10, t1: 0.23, x: -50, y: -48, w: 88, h: 76, damage: 10, angle: 45, bkb: 335, kbg: 6.2, dir: -1 }
+          { t0: 0.10, t1: 0.23, x: -50, y: -48, w: 88, h: 76, damage: 13, angle: 45, bkb: 335, kbg: 6.2, dir: -1 }
         ]
       }),
       l: mv({
         name: '昇炎斬', pose: 'rise', dur: 0.50, drift: 0.78, landingLag: 0.16, rise: { until: 0.28, scale: 0.22 },
         events: [{ t: 0.05, type: 'lunge', air: true, vy: -1000, vx: 130, useInputDir: true }, { t: 0.05, type: 'recovery' }],
         hitboxes: [
-          { t0: 0.08, t1: 0.30, x: 16, y: -80, w: 82, h: 112, damage: 11, angle: 78, bkb: 365, kbg: 5.8, effect: 'rise' }
+          { t0: 0.08, t1: 0.30, x: 16, y: -80, w: 82, h: 112, damage: 19, angle: 78, bkb: 365, kbg: 5.8, effect: 'rise' }
         ]
       })
     }
@@ -157,12 +157,12 @@
     reading: 'MINT',
     title: '疾風の踊り子',
     catch: '「遅い遅い！風についていけてる？」',
-    profile: '軽やかな身のこなしと手数の多さが持ち味。吹き飛ばされやすいが、復帰性能は随一。唯一2回ジャンプできる。',
+    profile: '軽やかな身のこなしと手数の多さが持ち味。吹き飛ばされやすいが、復帰性能は随一。唯一4回ジャンプできる。',
     theme: 'wind',
     colors: { main: '#2fe0a3', sub: '#fff1a8', dark: '#0e6b58', light: '#dcfff3', glow: '#7dffd2', skin: '#ffe2ce', hair: '#55e6b6', hair2: '#a8ffdf' },
     stats: {
-      weight: 84, airJumps: 2, runSpeed: 502, airSpeed: 462, jumpVel: 905, airJumpVel: 905,
-      gravity: 2000, fallSpeed: 1010, hurtW: 34, hurtH: 78, height: 74
+      weight: 84, airJumps: 4, runSpeed: 532, airSpeed: 532, jumpVel: 1005, airJumpVel: 1005,
+      gravity: 2000, fallSpeed: 1200, hurtW: 34, hurtH: 78, height: 74
     },
     glyph: ['最速', '手数', '緊急回避力'],
     moves: {
@@ -287,7 +287,7 @@
     theme: 'star',
     colors: { main: '#8c7bff', sub: '#ffe36e', dark: '#3b2a86', light: '#ece8ff', glow: '#b6a6ff', skin: '#e6dcff', hair: '#a99cff', hair2: '#efeaff' },
     stats: {
-      weight: 90, runSpeed: 352, airSpeed: 346, jumpVel: 835, airJumpVel: 792,
+      weight: 80, runSpeed: 352, airSpeed: 346, jumpVel: 835, airJumpVel: 792,
       gravity: 2150, fallSpeed: 965, hurtW: 37, hurtH: 80, height: 80
     },
     glyph: ['遠距離', 'ワープ', '星の魔法'],
@@ -346,10 +346,10 @@
         teleport: { t: 0.10, dx: 165 },
         spawns: [{
           t: 0.08,
-          proj: { kind: 'burst', ox: 0, oy: -46, speed: 0, vAngle: 0, w: 84, h: 92, life: 0.14, damage: 5, angle: 50, bkb: 300, kbg: 3.2, pierce: true, hitAll: true }
+          proj: { kind: 'burst', ox: 0, oy: -46, speed: 0, vAngle: 0, w: 84, h: 92, life: 0.14, damage: 13, angle: 50, bkb: 300, kbg: 3.2, pierce: true, hitAll: true }
         }],
         hitboxes: [
-          { t0: 0.11, t1: 0.23, x: 0, y: -48, w: 124, h: 94, damage: 11, angle: 40, bkb: 345, kbg: 6.6, effect: 'burst' }
+          { t0: 0.11, t1: 0.23, x: 0, y: -48, w: 124, h: 94, damage: 16, angle: 40, bkb: 345, kbg: 9.2, effect: 'burst' }
         ]
       }),
       k_ground_back: mv({
@@ -412,7 +412,7 @@
     theme: 'rock',
     colors: { main: '#ff9a3d', sub: '#ff4f86', dark: '#6e2230', light: '#fff0dd', glow: '#ffbe55', skin: '#c98561', hair: '#3a2638', hair2: '#ff9a5c' },
     stats: {
-      weight: 120, runSpeed: 312, airSpeed: 312, jumpVel: 785, airJumpVel: 745,
+      weight: 134, runSpeed: 312, airSpeed: 312, jumpVel: 785, airJumpVel: 745,
       gravity: 2500, fallSpeed: 1160, hurtW: 45, hurtH: 88, height: 88
     },
     glyph: ['高火力', '重量級', '踏ん張り'],
