@@ -535,6 +535,8 @@
       case 'itemPickup': A.sfx('itemPickup', { kind: ev.kind }); break;
       case 'itemGone': A.sfx('itemGone'); break;
       case 'teleport': A.sfx('teleport'); break;
+      case 'projBlast': A.sfx('slam'); break;
+      case 'projStick': A.sfx('land'); break;
       case 'land': if (!ev.quiet) A.sfx('land'); break;
       case 'hit':
         A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1 });
@@ -1258,7 +1260,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222l');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222m');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

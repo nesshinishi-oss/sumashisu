@@ -14,7 +14,12 @@
     yuki: [4, 4, 4], raika: [4, 5, 4], marin: [4, 4, 4], kanade: [4, 4, 3],
     lumina: [3, 5, 4], nox: [5, 4, 3], flora: [3, 5, 3], archer: [3, 5, 2],
     lin: [5, 4, 3], prima: [4, 4, 3], chrono: [3, 5, 3], noa: [2, 5, 3],
-    titania: [1, 5, 4], giselle: [3, 4, 3], kagura: [3, 4, 4], mira: [4, 3, 2]
+    titania: [1, 5, 4], giselle: [3, 4, 3], kagura: [3, 4, 4], mira: [4, 3, 2],
+    mitsuba: [4, 4, 2], rei: [3, 4, 3], kagerou: [4, 5, 4], kuroha: [2, 5, 4],
+    rouge: [5, 4, 2], meru: [4, 4, 4], sumire: [3, 4, 3], iris: [2, 5, 3],
+    hanabi: [3, 5, 3], nene: [4, 3, 3], zara: [4, 4, 3], fumika: [4, 4, 3],
+    ruri: [2, 5, 4], nefer: [3, 4, 4], tia: [3, 4, 3], pati: [4, 4, 3],
+    haruka: [4, 4, 3], kururi: [5, 4, 2], rosalie: [2, 5, 2], pururu: [5, 3, 2]
   };
   const HERO_CYCLES = {
     akane: ['idle', 'slash', 'cast', 'rise'],
@@ -36,19 +41,46 @@
     titania: ['idle', 'slam', 'slash', 'rise'],
     giselle: ['idle', 'cast', 'slash', 'rise'],
     kagura: ['idle', 'spin', 'thrust', 'rise'],
-    mira: ['idle', 'cast', 'spin', 'rise']
+    mira: ['idle', 'cast', 'spin', 'rise'],
+    mitsuba: ['idle', 'cast', 'slash', 'rise'],
+    rei: ['idle', 'cast', 'slam', 'rise'],
+    kagerou: ['idle', 'thrust', 'cast', 'rise'],
+    kuroha: ['idle', 'slash', 'burst', 'rise'],
+    rouge: ['idle', 'cast', 'slash', 'rise'],
+    meru: ['idle', 'cast', 'spin', 'rise'],
+    sumire: ['idle', 'slash', 'cast', 'rise'],
+    iris: ['idle', 'cast', 'burst', 'rise'],
+    hanabi: ['idle', 'cast', 'slam', 'rise'],
+    nene: ['idle', 'spin', 'cast', 'rise'],
+    zara: ['idle', 'slash', 'thrust', 'rise'],
+    fumika: ['idle', 'cast', 'thrust', 'rise'],
+    ruri: ['idle', 'thrust', 'dash', 'rise'],
+    nefer: ['idle', 'thrust', 'cast', 'rise'],
+    tia: ['idle', 'cast', 'slam', 'rise'],
+    pati: ['idle', 'spin', 'slash', 'rise'],
+    haruka: ['idle', 'slash', 'thrust', 'rise'],
+    kururi: ['idle', 'spin', 'thrust', 'rise'],
+    rosalie: ['idle', 'thrust', 'cast', 'rise'],
+    pururu: ['idle', 'cast', 'spin', 'rise']
   };
   const THEME_LABEL = {
     fire: '炎', wind: '風', star: '星', earth: '大地', rock: '大地',
     ice: '氷', thunder: '雷', water: '水', sound: '音', light: '光',
     shadow: '影', flower: '花', moon: '月', chi: '気', dance: '舞',
-    time: '時', gravity: '重力', steel: '鋼', poison: '毒', rain: '雨', puppet: '絡繰'
+    time: '時', gravity: '重力', steel: '鋼', poison: '毒', rain: '雨', puppet: '絡繰',
+    honey: '蜜', bone: '骨', smoke: '煙', hades: '冥', blood: '血', magic: '魔', ink: '墨',
+    prism: '虹', firework: '華', bubble: '泡', sand: '砂', talisman: '符', gem: '宝',
+    ancient: '古', alchemy: '錬', sweets: '菓', sky: '空', spin: '転', gun: '銃', slime: '粘'
   };
   const THEME_COLOR = {
     fire: '#ff7a45', wind: '#2fe0a3', star: '#b6a6ff', earth: '#ffbe55', rock: '#ffbe55',
     ice: '#8ff2ff', thunder: '#ffe066', water: '#6fd6ff', sound: '#e3b3ff', light: '#ffe9a0',
     shadow: '#9a8cff', flower: '#ff9cc4', moon: '#cfe2ff', chi: '#ffb05c', dance: '#ff6f96',
-    time: '#ffe08a', gravity: '#b3a2ff', steel: '#d6e2f5', poison: '#a6f06a', rain: '#7fa8ff', puppet: '#ffa0cf'
+    time: '#ffe08a', gravity: '#b3a2ff', steel: '#d6e2f5', poison: '#a6f06a', rain: '#7fa8ff', puppet: '#ffa0cf',
+    honey: '#ffc83d', bone: '#e6dfc8', smoke: '#b9c6e8', hades: '#b58cff', blood: '#ff4f6d',
+    magic: '#c98bff', ink: '#8fa6ff', prism: '#ff8fd6', firework: '#ff8a3d', bubble: '#8fe6ff',
+    sand: '#f2c14e', talisman: '#ff5c6c', gem: '#39d6c8', ancient: '#ffd166', alchemy: '#5fe3a1',
+    sweets: '#ff8fb8', sky: '#6fc8ff', spin: '#ff6b6b', gun: '#c9d6e8', slime: '#7ff0c2'
   };
 
   UI.LEVEL_WORDS = LEVEL_WORDS;
@@ -160,14 +192,12 @@
     let html = '<button class="char-card auto-card' + (autoSel ? ' selected' : '') + '" data-select-auto="1" style="--c:#b6a6ff;--c2:#ffd166" aria-pressed="' + autoSel + '">' +
       '<div class="char-card-art auto-art"><span class="auto-mark">?</span><span class="auto-sub">RANDOM</span></div>' +
       '<div class="char-card-name">おまかせ</div>' +
-      '<div class="char-card-title">ランダムに決める</div>' +
       '</button>';
     html += SS.CHARACTERS.map(function (c) {
       const sel = !autoSel && c.id === state.selectedChar;
-      return '<button class="char-card' + (sel ? ' selected' : '') + '" data-select-char="' + c.id + '" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '" aria-pressed="' + sel + '">' +
+      return '<button class="char-card' + (sel ? ' selected' : '') + '" data-select-char="' + c.id + '" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '" aria-pressed="' + sel + '" title="' + esc(c.title) + '">' +
         '<div class="char-card-art">' + spriteCanvas(c.id, { baseY: 0.9 }) + '</div>' +
         '<div class="char-card-name">' + esc(c.name) + '</div>' +
-        '<div class="char-card-title">' + esc(c.title) + '</div>' +
         '</button>';
     }).join('');
     cards.innerHTML = html;

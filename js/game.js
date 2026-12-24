@@ -106,6 +106,7 @@
   function makeStatus() {
     return {
       burn: 0, burnDps: 0, poison: 0, poisonDps: 0,
+      bleed: 0, bleedDps: 0, curse: 0, confuse: 0, silence: 0,
       freeze: 0, shock: 0, slow: 0, root: 0, mark: 0,
       markBy: -1, markDir: 1,
       markDmg: MARK_BOMB.damage, markBkb: MARK_BOMB.bkb,
@@ -224,6 +225,15 @@
       this.events = [];
       this.capturePrevPositions();
       const inputs = this.fighters.map((f, i) => normInput(rawInputs && rawInputs[i]));
+      // 混乱：左右の入力が反転する
+      for (let ci = 0; ci < this.fighters.length; ci++) {
+        const cst = this.fighters[ci].status;
+        if (cst && cst.confuse > 0) {
+          const cin = inputs[ci];
+          const tmp = cin.left; cin.left = cin.right; cin.right = tmp;
+          cin.dir = -cin.dir;
+        }
+      }
 
       // カウントダウン
       if (this.phase === 'countdown') {
@@ -371,6 +381,10 @@
       if (fst) {
         if (fst.burn > 0) fst.burn = Math.max(0, fst.burn - dt);
         if (fst.poison > 0) fst.poison = Math.max(0, fst.poison - dt);
+        if (fst.bleed > 0) fst.bleed = Math.max(0, fst.bleed - dt);
+        if (fst.curse > 0) fst.curse = Math.max(0, fst.curse - dt);
+        if (fst.confuse > 0) fst.confuse = Math.max(0, fst.confuse - dt);
+        if (fst.silence > 0) fst.silence = Math.max(0, fst.silence - dt);
         if (fst.shock > 0) fst.shock = Math.max(0, fst.shock - dt);
         if (fst.slow > 0) fst.slow = Math.max(0, fst.slow - dt);
         if (fst.root > 0) fst.root = Math.max(0, fst.root - dt);
@@ -394,22 +408,30 @@
             if (hitOk) this.emit({ type: 'markBomb', c: f.charId, by: attacker ? attacker.id : -1, x: f.x, y: f.y - 46 });
           }
         }
-        if ((fst.burn > 0 || fst.poison > 0) && !f.dead && !(f.star > 0)) {
+        if ((fst.burn > 0 || fst.poison > 0 || fst.bleed > 0) && !f.dead && !(f.star > 0)) {
           f.dotAcc = (f.dotAcc || 0) + dt;
+          // 出血は動き回るほど多くダメージを受ける
+          const bleedActive = f.state === 'attack' || !f.grounded || Math.abs(f.vx) > 200 || Math.abs(f.vy) > 260;
           while (f.dotAcc >= 0.5) {
             f.dotAcc -= 0.5;
             let dot = 0;
             if (fst.burn > 0) dot += (fst.burnDps || 0) * 0.5;
             if (fst.poison > 0) dot += (fst.poisonDps || 0) * 0.5;
+            if (fst.bleed > 0) dot += (fst.bleedDps || 1.6) * 0.5 * (bleedActive ? 1.1 : 0.4);
             if (dot > 0) {
               f.percent = Math.min(999, f.percent + dot);
               f.hitFlash = Math.max(f.hitFlash, 0.08);
-              this.emit({ type: 'statusTick', c: f.charId, status: fst.burn > 0 ? 'burn' : 'poison', dmg: dot, x: f.x, y: f.y - 46 });
+              this.emit({
+                type: 'statusTick', c: f.charId,
+                status: fst.burn > 0 ? 'burn' : (fst.poison > 0 ? 'poison' : 'bleed'),
+                dmg: dot, x: f.x, y: f.y - 46
+              });
             }
           }
         }
         if (fst.burn <= 0) fst.burnDps = 0;
         if (fst.poison <= 0) fst.poisonDps = 0;
+        if (fst.bleed <= 0) fst.bleedDps = 0;
       }
 
       // 氷結中は行動不能（吹っ飛び中はそのまま飛ばす）
@@ -643,6 +665,8 @@
     tryAttack(f, key, dir, inp) {
       let ctx;
       let dashAttack = false;
+      // 封印：必殺技（K）と復帰技（L）が出せない
+      if (f.status && f.status.silence > 0 && (key === 'k' || key === 'l')) return false;
       if (key === 'l') {
         if (f.recoveryUsed) return false;
         ctx = 'l';
@@ -939,6 +963,7 @@
           damage: hb.damage, angle: hb.angle, bkb: hb.bkb, kbg: hb.kbg,
           flatDamage: hb.flatDamage || 0,
           noFlinch: !!hb.noFlinch,
+          hook: hb.hook || 0, lifesteal: hb.lifesteal || 0,
           tag: a.attackTag || 'normal', status: hb.status || null, status2: hb.status2 || null,
           dir: hb.dir != null ? hb.dir : 1, effect: hb.effect || 'slash'
         });
@@ -966,7 +991,9 @@
       }
       const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
       const powerMul = (attacker && attacker !== victim && attacker.power > 0) ? ITEM.powerMul : 1;
-      const dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * powerMul) + (hit.flatDamage || 0);
+      let dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * powerMul) + (hit.flatDamage || 0);
+      // 呪い：受けるダメージが増加する
+      if (victim.status && victim.status.curse > 0) dmg = Math.round(dmg * 1.25);
       const noLaunch = !!hit.noLaunch;
       const noFlinch = !!hit.noFlinch;
 
@@ -980,6 +1007,10 @@
       victim.percent = Math.min(999, victim.percent + dmg);
       victim.hitFlash = 0.13;
       victim.lastHitBy = attacker.id;
+      // 吸血：与えたダメージの一部を自分のダメージから回復する
+      if (hit.lifesteal > 0 && attacker && attacker !== victim && !attacker.dead) {
+        attacker.percent = Math.max(0, Math.round((attacker.percent - dmg * hit.lifesteal) * 10) / 10);
+      }
 
       // ひるみなし: ダメージと状態異常だけを与え、行動・移動を中断させない
       if (noFlinch) {
@@ -1030,7 +1061,14 @@
       if (ang >= 0) ang = Math.min(KNOCKBACK.angleMax, ang + KNOCKBACK.angleLift);
       const rad = ang * Math.PI / 180;
       const dirX = dirSign;
-      if (noLaunch) {
+      if (hit.hook && attacker && attacker !== victim) {
+        // 引き寄せ（投げ縄・鎖など）：相手を自分のほうへ引き寄せる
+        const toward = attacker.x >= victim.x ? 1 : -1;
+        victim.vx = toward * hit.hook;
+        victim.vy = -235;
+        victim.grounded = false;
+        victim.hitstun = clamp(0.3 + (hit.bkb || 0) * 0.0001, 0.3, 0.55) * COMBAT.hitstunScale;
+      } else if (noLaunch) {
         // 吹っ飛ばしなし: その場で小さくひるむだけ
         victim.vx = 0; victim.vy = 0;
         if (victim.grounded) victim.y = STAGE.y;
@@ -1103,6 +1141,16 @@
         victim.vx *= 0.7;
       } else if (type === 'root') {
         s.root = Math.max(s.root, dur);
+      } else if (type === 'bleed') {
+        s.bleed = Math.max(s.bleed, dur);
+        s.bleedDps = Math.max(s.bleedDps || 0, status.dps || 1.6);
+      } else if (type === 'curse') {
+        s.curse = Math.max(s.curse, dur);
+      } else if (type === 'confuse') {
+        s.confuse = Math.max(s.confuse, dur);
+        victim.vx *= 0.75;
+      } else if (type === 'silence') {
+        s.silence = Math.max(s.silence, dur);
       } else if (type === 'mark') {
         s.mark = Math.max(s.mark, dur);
         // 時限爆弾: 爆発時のダメージ・吹っ飛ばしと、発生元の情報を保存
@@ -1125,10 +1173,15 @@
       let y = owner.y + (spec.oy != null ? spec.oy : -46);
       if (kind === 'shockwave') y = STAGE.y - 4;
       const sizeMul = spec.sizeMul || 1;
-      const w = (spec.w || 32) * sizeMul, h = (spec.h || 32) * sizeMul;
+      const isBeam = !!spec.beam;
+      const w = isBeam ? (spec.w || 620) : (spec.w || 32) * sizeMul;
+      const h = isBeam ? (spec.h || 26) : (spec.h || 32) * sizeMul;
+      const startX = isBeam
+        ? owner.x + owner.facing * ((spec.ox != null ? spec.ox : 30) + w / 2)
+        : owner.x + owner.facing * (spec.ox != null ? spec.ox : 40);
       const p = {
         id: this.nextProjId++, owner: owner.id, charId: owner.charId, kind: kind,
-        x: owner.x + owner.facing * (spec.ox != null ? spec.ox : 40), y: y,
+        x: startX, y: y,
         startX: owner.x, startY: y, baseY: y,
         vx: dirSign * Math.cos(vrad) * speed, vy: -Math.sin(vrad) * speed,
         w: w, h: h, w0: w, h0: h, gs: 1,
@@ -1138,6 +1191,9 @@
         kbg: spec.kbg != null ? spec.kbg : 3.2,
         noLaunch: !!spec.noLaunch,
         noFlinch: !!spec.noFlinch,
+        beam: isBeam, stick: !!spec.stick, stuck: false,
+        hook: spec.hook || 0, lifesteal: spec.lifesteal || 0,
+        blast: spec.blast || null, blasted: false,
         tag: owner.attackTag || 'normal',
         life: spec.life || 1.0, t: 0, gravity: spec.gravity || 0,
         wobble: spec.wobble || 0, dirSign: dirSign,
@@ -1183,6 +1239,9 @@
         bkb: spec.bkb != null ? spec.bkb : parent.bkb,
         kbg: spec.kbg != null ? spec.kbg : parent.kbg,
         noLaunch: spec.noLaunch != null ? spec.noLaunch : parent.noLaunch,
+        beam: false, stick: false, stuck: false,
+        hook: spec.hook || 0, lifesteal: spec.lifesteal || 0,
+        blast: spec.blast || null, blasted: false,
         tag: parent.tag, life: spec.life != null ? spec.life : 0.6, t: 0,
         gravity: spec.gravity || 0, wobble: 0,
         dirSign: spec.dirSign != null ? spec.dirSign : parent.dirSign,
@@ -1237,6 +1296,22 @@
         pierce: !!parent.pierce,
         gravity: 240, dirSign: parent.dirSign
       });
+    }
+
+    spawnBlast(parent) {
+      const b = parent.blast || {};
+      const child = this.spawnChild(parent, {
+        kind: b.kind || 'burst', x: parent.x, y: parent.y,
+        vx: 0, vy: 0, w: b.w || 130, h: b.h || 110,
+        damage: Math.round((parent.damage || 4) * (b.damageMul || 1.4) * 100) / 100,
+        bkb: (parent.bkb || 290) * 1.4, kbg: (parent.kbg || 3.2) * 1.3,
+        angle: parent.angle, life: b.life || 0.16,
+        pierce: true, status: parent.status, status2: parent.status2,
+        dirSign: parent.dirSign
+      });
+      child.hitAll = true;
+      this.emit({ type: 'projBlast', c: parent.charId, kind: child.kind, x: parent.x, y: parent.y });
+      return child;
     }
 
     updateProjectiles(dt, inputs) {
@@ -1305,7 +1380,11 @@
           }
 
           // 飛び道具の移動
-          if (p.kind === 'boomerang' || p.returning) {
+          if (p.beam) {
+            // レーザーなどの固定ビームは移動しない
+          } else if (p.stuck) {
+            // 地面に張り付いた地雷・骨はそのまま待機
+          } else if (p.kind === 'boomerang' || p.returning) {
             if (!p.reversed) {
               p.vx = approach(p.vx, 0, p.boomDecel * dt);
               p.vy = approach(p.vy, 0, p.boomDecel * dt);
@@ -1349,22 +1428,29 @@
               p.x += p.vx * dt * pf;
               p.y += p.vy * dt * pf;
             }
-            // 床でのバウンド
-            if (!stopped && p.y + p.h * 0.5 >= STAGE.y && p.vy > 0) {
-              if (p.bounce > 0) {
+            // 床での接地・バウンド
+            if (p.y + p.h * 0.5 >= STAGE.y && p.vy >= 0) {
+              if (p.stick) {
                 p.y = STAGE.y - p.h * 0.5;
-                p.vy = -p.vy * p.bounceDamp;
-                p.bounce--;
-                p.hitSet = {};
-                this.emit({ type: 'projBounce', c: p.charId, kind: p.kind, x: p.x, y: STAGE.y });
-              } else if (p.gravity > 0) {
-                if (p.kind === 'arrow') {
-                  // 矢は地面に落ちても消えず、地面に沿って飛び続ける
+                p.vy = 0; p.vx = 0; p.gravity = 0; p.stuck = true;
+                this.emit({ type: 'projStick', c: p.charId, kind: p.kind, x: p.x, y: p.y });
+              } else if (!stopped && p.vy > 0) {
+                if (p.bounce > 0) {
                   p.y = STAGE.y - p.h * 0.5;
-                  p.vy = 0;
-                  p.gravity = 0;
-                } else {
-                  p.dead = true;
+                  p.vy = -p.vy * p.bounceDamp;
+                  p.bounce--;
+                  p.hitSet = {};
+                  this.emit({ type: 'projBounce', c: p.charId, kind: p.kind, x: p.x, y: STAGE.y });
+                } else if (p.gravity > 0) {
+                  if (p.kind === 'arrow') {
+                    // 矢は地面に落ちても消えず、地面に沿って飛び続ける
+                    p.y = STAGE.y - p.h * 0.5;
+                    p.vy = 0;
+                    p.gravity = 0;
+                  } else {
+                    if (p.blast && !p.blasted) { p.blasted = true; this.spawnBlast(p); }
+                    p.dead = true;
+                  }
                 }
               }
             }
@@ -1376,7 +1462,10 @@
             p.gs = p.w / p.w0;
           }
         }
-        if (p.t >= p.life) { p.dead = true; continue; }
+        if (p.t >= p.life) {
+          if (p.blast && !p.blasted) { p.blasted = true; this.spawnBlast(p); }
+          p.dead = true; continue;
+        }
 
         // 命中判定
         for (let vi = 0; vi < this.fighters.length; vi++) {
@@ -1397,6 +1486,10 @@
           });
           if (ok) {
             p.hitSet[v.id] = true;
+            if (p.blast && !p.blasted && !p.beam) {
+              p.blasted = true;
+              this.spawnBlast(p);
+            }
             if (p.split > 0 && !p.splitDone) {
               p.splitDone = true;
               this.spawnSplit(p, cx, cy);
@@ -1536,6 +1629,19 @@
             this.vfx.push({ type: 'comboBig', n: ev.combo, color: col, t: 0, dur: 1.05 });
             this.flash = Math.max(this.flash, 0.08);
             this.shake = Math.max(this.shake, ev.combo >= 8 ? 10 : 7);
+          }
+        } else if (ev.type === 'projBlast') {
+          const col = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffd166';
+          this.shake = Math.max(this.shake, 7);
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: col, t: 0, dur: 0.3, r0: 18, r1: 118 });
+          for (let k = 0; k < 10; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 260;
+            this.particles.push({
+              x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+              life: 0.3 + Math.random() * 0.35, maxLife: 0.65, size: 3 + Math.random() * 5,
+              color: k % 2 ? col : '#fff3c4', gravity: 220, shape: k % 2 ? 'star' : 'circle',
+              rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10
+            });
           }
         } else if (ev.type === 'ko') {
           this.flash = Math.max(this.flash, 0.55);
@@ -1748,6 +1854,8 @@
         hs: r2(f.hitstun),
         sf: f.status ? {
           bu: r2(f.status.burn), bd: r2(f.status.burnDps), po: r2(f.status.poison), pd: r2(f.status.poisonDps),
+          bl: r2(f.status.bleed), bld: r2(f.status.bleedDps),
+          cu: r2(f.status.curse), cf: r2(f.status.confuse), si: r2(f.status.silence),
           fz: r2(f.status.freeze), sh: r2(f.status.shock), sl: r2(f.status.slow),
           ro: r2(f.status.root), mk: r2(f.status.mark),
           mb: f.status.markBy != null ? f.status.markBy : -1, md: f.status.markDir || 1,
@@ -1761,6 +1869,7 @@
         ds: p.dirSign, rv: p.reversed ? 1 : 0, ph: r1(p.phase || 0), lf: r2(p.life),
         gs: r2(p.gs || 1),
         bl: p.blinkInt ? 1 : 0,
+        bm: p.beam ? 1 : 0, sk: p.stuck ? 1 : 0,
         fr: (p.timeStopDur > 0 && p.t >= p.timeStopAt && p.t < p.timeStopAt + p.timeStopDur) ? 1 : 0
       });
       const packI = (it) => ({
@@ -1827,6 +1936,8 @@
         if (d.sf && f.status) {
           f.status.burn = d.sf.bu || 0; f.status.burnDps = d.sf.bd || 0;
           f.status.poison = d.sf.po || 0; f.status.poisonDps = d.sf.pd || 0;
+          f.status.bleed = d.sf.bl || 0; f.status.bleedDps = d.sf.bld || 0;
+          f.status.curse = d.sf.cu || 0; f.status.confuse = d.sf.cf || 0; f.status.silence = d.sf.si || 0;
           f.status.freeze = d.sf.fz || 0; f.status.shock = d.sf.sh || 0;
           f.status.slow = d.sf.sl || 0; f.status.root = d.sf.ro || 0; f.status.mark = d.sf.mk || 0;
           f.status.markBy = d.sf.mb != null ? d.sf.mb : -1;
@@ -1859,6 +1970,7 @@
           vx: d.vx, vy: d.vy, w: d.w, h: d.h, t: d.t, dirSign: d.ds,
           reversed: !!d.rv, phase: d.ph, life: d.lf, dead: false,
           gs: d.gs || 1, bl: d.bl || 0, fr: d.fr || 0,
+          beam: !!d.bm, stuck: !!d.sk,
           blinkInt: d.bl || 0, timeStopDur: 0, timeStopAt: 0
         });
       }

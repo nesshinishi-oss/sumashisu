@@ -88,7 +88,27 @@
     titania: ['idle', 'slam', 'slash', 'rise'],
     giselle: ['idle', 'cast', 'slash', 'rise'],
     kagura: ['idle', 'spin', 'thrust', 'rise'],
-    mira: ['idle', 'cast', 'spin', 'rise']
+    mira: ['idle', 'cast', 'spin', 'rise'],
+    mitsuba: ['idle', 'cast', 'slash', 'rise'],
+    rei: ['idle', 'cast', 'slam', 'rise'],
+    kagerou: ['idle', 'thrust', 'cast', 'rise'],
+    kuroha: ['idle', 'slash', 'burst', 'rise'],
+    rouge: ['idle', 'cast', 'slash', 'rise'],
+    meru: ['idle', 'cast', 'spin', 'rise'],
+    sumire: ['idle', 'slash', 'cast', 'rise'],
+    iris: ['idle', 'cast', 'burst', 'rise'],
+    hanabi: ['idle', 'cast', 'slam', 'rise'],
+    nene: ['idle', 'spin', 'cast', 'rise'],
+    zara: ['idle', 'slash', 'thrust', 'rise'],
+    fumika: ['idle', 'cast', 'thrust', 'rise'],
+    ruri: ['idle', 'thrust', 'dash', 'rise'],
+    nefer: ['idle', 'thrust', 'cast', 'rise'],
+    tia: ['idle', 'cast', 'slam', 'rise'],
+    pati: ['idle', 'spin', 'slash', 'rise'],
+    haruka: ['idle', 'slash', 'thrust', 'rise'],
+    kururi: ['idle', 'spin', 'thrust', 'rise'],
+    rosalie: ['idle', 'thrust', 'cast', 'rise'],
+    pururu: ['idle', 'cast', 'spin', 'rise']
   };
 
   SP.drawPreview = function (canvas, charId, opt) {

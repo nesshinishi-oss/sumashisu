@@ -1008,6 +1008,9 @@
     }
   };
 
+  /* characters3.js でも同じ13技ビルダーを使えるように公開する */
+  SS.buildMoves = buildMoves;
+
   /* ---- 登録 ---- */
   const extras = [yuki, raika, marin, kanade, lumina, nox, flora, archer, lin, prima, chrono, noa, titania, giselle, kagura, mira];
   extras.forEach(function (c) {
