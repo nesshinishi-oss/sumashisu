@@ -157,12 +157,12 @@
     reading: 'MINT',
     title: '疾風の踊り子',
     catch: '「遅い遅い！風についていけてる？」',
-    profile: '軽やかな身のこなしと手数の多さが持ち味。吹き飛ばされやすいが、復帰性能は随一。',
+    profile: '軽やかな身のこなしと手数の多さが持ち味。吹き飛ばされやすいが、復帰性能は随一。唯一2回ジャンプできる。',
     theme: 'wind',
     colors: { main: '#2fe0a3', sub: '#fff1a8', dark: '#0e6b58', light: '#dcfff3', glow: '#7dffd2', skin: '#ffe2ce', hair: '#55e6b6', hair2: '#a8ffdf' },
     stats: {
-      weight: 84, airJumps: 2, runSpeed: 462, airSpeed: 392, jumpVel: 885, airJumpVel: 835,
-      gravity: 2200, fallSpeed: 1010, hurtW: 34, hurtH: 78, height: 78
+      weight: 84, airJumps: 2, runSpeed: 502, airSpeed: 462, jumpVel: 905, airJumpVel: 905,
+      gravity: 2000, fallSpeed: 1010, hurtW: 34, hurtH: 78, height: 74
     },
     glyph: ['最速', '手数', '緊急回避力'],
     moves: {
