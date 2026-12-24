@@ -825,10 +825,10 @@
       k_ground: { blastScale: { w: 1.6, h: 1.6 } }
     },
     pururu: {
-      k_ground: { proj: { split: 6, splitUp: 1.35, splitSpeed: 560, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 26 } },
-      k_ground_back: { proj: { split: 5, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
-      k_air_forward: { proj: { split: 5, splitUp: 1.30, splitSpeed: 540, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
-      k_air_back: { proj: { split: 5, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } }
+      k_ground: { proj: { split: 4, splitUp: 1.35, splitSpeed: 560, splitLife: 6.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 26 } },
+      k_ground_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 6.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_forward: { proj: { split: 3, splitUp: 1.30, splitSpeed: 540, splitLife: 6.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 6.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } }
     }
   };
 
