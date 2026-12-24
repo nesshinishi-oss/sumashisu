@@ -1220,6 +1220,8 @@
         splitSpeed: spec.splitSpeed || 380, splitLife: spec.splitLife || 0.42,
         splitJitter: spec.splitJitter || 0, splitSpeedVar: spec.splitSpeedVar || 0,
         splitLift: spec.splitLift != null ? spec.splitLift : 40,
+        splitUp: spec.splitUp || 0,
+        splitIgnoreT: spec.splitIgnoreT || 0, splitSpawnDist: spec.splitSpawnDist || 0,
         splitDone: false,
         blinkInt: spec.blinkInt || 0, blinkDist: spec.blinkDist || 60, blinkCount: 0,
         timeStopAt: spec.timeStopAt != null ? spec.timeStopAt : 0,
@@ -1253,6 +1255,8 @@
         hook: spec.hook || 0, lifesteal: spec.lifesteal || 0,
         blast: spec.blast || null, blasted: false,
         tag: parent.tag, life: spec.life != null ? spec.life : 0.6, t: 0,
+        ignoreId: spec.ignoreId != null ? spec.ignoreId : -1,
+        ignoreT: spec.ignoreT || 0,
         gravity: spec.gravity || 0, wobble: 0,
         dirSign: spec.dirSign != null ? spec.dirSign : parent.dirSign,
         hitSet: {}, pierce: !!spec.pierce, hitAll: false,
@@ -1273,7 +1277,7 @@
       return p;
     }
 
-    spawnSplit(parent, x, y) {
+    spawnSplit(parent, x, y, victimId) {
       const n = parent.split;
       const kind = parent.splitKind || parent.kind;
       const baseVx = parent.vx || parent.dirSign * 360;
@@ -1284,19 +1288,32 @@
       const speedVar = parent.splitSpeedVar || 0;
       const childLife = parent.splitLife != null ? parent.splitLife : 0.42;
       const lift = parent.splitLift != null ? parent.splitLift : 40;
+      const upFan = parent.splitUp || 0;
+      const ignT = parent.splitIgnoreT || 0;
+      const spawnDist = parent.splitSpawnDist || 0;
+      const ignId = victimId != null ? victimId : -1;
       for (let i = 0; i < n; i++) {
         const seed = (parent.id || 0) * 12.9898 + (parent.phase || 0) * 3.7 + i * 78.233;
         const jit = jitter ? Math.sin(seed) * jitter : 0;
-        const off = (n === 1 ? 0 : (i - (n - 1) / 2) * baseSpread) + jit;
+        let off;
+        if (upFan > 0 && n > 1) {
+          // 前方向を基準に、水平〜真上へ扇状に広がる（左右どちらの向きでも上方向へ）
+          off = -parent.dirSign * (upFan * (i / (n - 1))) + jit;
+        } else {
+          off = (n === 1 ? 0 : (i - (n - 1) / 2) * baseSpread) + jit;
+        }
         const ang = baseAng + off;
         const spd = sp * (speedVar ? 1 + Math.sin(seed * 1.618 + 1.3) * speedVar : 1);
+        const sx = x + Math.cos(ang) * spawnDist;
+        const sy = y + Math.sin(ang) * spawnDist;
         this.spawnChild(parent, {
-          kind: kind, x: x, y: y,
+          kind: kind, x: sx, y: sy,
           vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - lift,
           w: Math.max(14, parent.w * 0.52), h: Math.max(14, parent.h * 0.52),
           damage: Math.max(1, Math.round(parent.damage * 0.5 * 100) / 100),
           bkb: parent.bkb * 0.5, kbg: parent.kbg * 0.5,
-          angle: parent.angle, life: childLife, status: parent.status, status2: parent.status2
+          angle: parent.angle, life: childLife, status: parent.status, status2: parent.status2,
+          ignoreId: ignId, ignoreT: ignT
         });
       }
       this.emit({ type: 'projSplit', c: parent.charId, kind: kind, x: x, y: y });
@@ -1491,6 +1508,8 @@
           const v = this.fighters[vi];
           if (v.id === p.owner || v.dead || v.invuln > 0) continue;
           if (p.hitSet[v.id]) continue;
+          // 分裂直後は元の相手に当たらず、弾が広がってから判定する
+          if (p.ignoreId === v.id && p.t < p.ignoreT) continue;
           const cx = p.x;
           const cy = p.kind === 'shockwave' ? p.y - p.h * 0.42 : p.y;
           const hw = v.char.stats.hurtW, hh = v.char.stats.hurtH;
@@ -1511,7 +1530,7 @@
             }
             if (p.split > 0 && !p.splitDone) {
               p.splitDone = true;
-              this.spawnSplit(p, cx, cy);
+              this.spawnSplit(p, cx, cy, v.id);
             }
             if (p.rehit > 0) p.lastRehit = p.t;
             if (!(p.pierce || p.hitAll)) { p.dead = true; break; }

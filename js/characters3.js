@@ -814,10 +814,10 @@
       '*': { proj: { wobble: 6 } }
     },
     pururu: {
-      k_ground: { proj: { split: 3, splitSpread: 0.95, splitSpeed: 580, splitLife: 0.60, splitJitter: 0.18, splitSpeedVar: 0.20 } },
-      k_ground_back: { proj: { split: 2, splitSpread: 1.6, splitSpeed: 500, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.18 } },
-      k_air_forward: { proj: { split: 2, splitSpread: 1.7, splitSpeed: 520, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.20 } },
-      k_air_back: { proj: { split: 2, splitSpread: 1.6, splitSpeed: 500, splitLife: 0.55, splitJitter: 0.25, splitSpeedVar: 0.18 } }
+      k_ground: { proj: { split: 4, splitUp: 1.35, splitSpeed: 640, splitLife: 0.90, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 24 } },
+      k_ground_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 580, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } },
+      k_air_forward: { proj: { split: 3, splitUp: 1.30, splitSpeed: 600, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } },
+      k_air_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 580, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } }
     }
   };
 
