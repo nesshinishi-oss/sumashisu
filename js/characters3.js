@@ -286,7 +286,7 @@
    * --------------------------------------------------------- */
   const nene = {
     id: 'nene', name: 'ネネ', reading: 'NENE', title: '泡沫の魔女',
-    catch: '「ぱちんって割れたら、夢の中で会いましょう。」',
+    catch: '「ぱちんって割れたら、ネネ中で会いましょう。」',
     profile: 'ふわふわと漂う泡を操る低重量の浮遊型。泡はゆっくり進んで残り、触れると混乱させる。打たれ弱いが空中機動は随一。',
     theme: 'bubble',
     colors: { main: '#7fe3ff', sub: '#ffc2e8', dark: '#1c3a66', light: '#eefcff', glow: '#a8f0ff', skin: '#ffe8e0', hair: '#bfefff', hair2: '#ffc2e8' },
@@ -297,7 +297,7 @@
       jab: { hits: 2, dmg: [4, 6] },
       fwd: { dmg: 12, vx: 120, w: 74, h: 62 },
       back: { dmg: 12, w: 78, h: 68 },
-      air: { hits: 12, dmg: [3, 5], size: 0.96 },
+      air: { hits: 3, dmg: [3,4,5], size: 0.96 },
       airF: { dmg: 12, w: 72, h: 62 },
       airB: { dmg: 12, w: 76, h: 68 },
       kGround: { dur: 0.52, proj: { ox: 52, oy: -50, speed: 300, vAngle: 0, w: 48, h: 48, life: 1.9, damage: 5, angle: 30, bkb: 280, kbg: 2.8, waveAmp: 16, waveFreq: 5, linger: 0.95, rehit: 0.35, pierce: true, status: { type: 'confuse', dur: 1.8 } } },
