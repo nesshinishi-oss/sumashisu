@@ -1147,7 +1147,8 @@
       } else if (type === 'curse') {
         s.curse = Math.max(s.curse, dur);
       } else if (type === 'confuse') {
-        s.confuse = Math.max(s.confuse, dur);
+        // 混乱は受けた側の混乱時間を半分にする
+        s.confuse = Math.max(s.confuse, dur * 0.5);
         victim.vx *= 0.75;
       } else if (type === 'silence') {
         s.silence = Math.max(s.silence, dur);
@@ -1161,7 +1162,8 @@
         s.markBy = attacker ? attacker.id : -1;
         s.markDir = attacker ? (victim.x >= attacker.x ? 1 : -1) : 1;
       }
-      this.emit({ type: 'status', c: victim.charId, by: attacker ? attacker.id : -1, status: type, dur: dur, x: victim.x, y: victim.y - 46 });
+      const effDur = type === 'confuse' ? dur * 0.5 : dur;
+      this.emit({ type: 'status', c: victim.charId, by: attacker ? attacker.id : -1, status: type, dur: effDur, x: victim.x, y: victim.y - 46 });
     }
 
     /* ---------------- 飛び道具 ---------------- */
