@@ -1191,7 +1191,7 @@
         x: startX, y: y,
         startX: owner.x, startY: y, baseY: y,
         vx: dirSign * Math.cos(vrad) * speed, vy: -Math.sin(vrad) * speed,
-        w: w, h: h, w0: w, h0: h, gs: 1,
+        w: w, h: h, w0: w, h0: h, gs: spec.gs != null ? spec.gs : 1,
         damage: spec.damage != null ? spec.damage : 5,
         angle: spec.angle != null ? spec.angle : 40,
         bkb: spec.bkb != null ? spec.bkb : 290,
@@ -1221,6 +1221,7 @@
         splitJitter: spec.splitJitter || 0, splitSpeedVar: spec.splitSpeedVar || 0,
         splitLift: spec.splitLift != null ? spec.splitLift : 40,
         splitUp: spec.splitUp || 0,
+        splitRoam: !!spec.splitRoam,
         splitIgnoreT: spec.splitIgnoreT || 0, splitSpawnDist: spec.splitSpawnDist || 0,
         splitDone: false,
         blinkInt: spec.blinkInt || 0, blinkDist: spec.blinkDist || 60, blinkCount: 0,
@@ -1257,6 +1258,7 @@
         tag: parent.tag, life: spec.life != null ? spec.life : 0.6, t: 0,
         ignoreId: spec.ignoreId != null ? spec.ignoreId : -1,
         ignoreT: spec.ignoreT || 0,
+        roam: !!spec.roam, roamSpeed: spec.roamSpeed || 0,
         gravity: spec.gravity || 0, wobble: 0,
         dirSign: spec.dirSign != null ? spec.dirSign : parent.dirSign,
         hitSet: {}, pierce: !!spec.pierce, hitAll: false,
@@ -1313,7 +1315,8 @@
           damage: Math.max(1, Math.round(parent.damage * 0.5 * 100) / 100),
           bkb: parent.bkb * 0.5, kbg: parent.kbg * 0.5,
           angle: parent.angle, life: childLife, status: parent.status, status2: parent.status2,
-          ignoreId: ignId, ignoreT: ignT
+          ignoreId: ignId, ignoreT: ignT, pierce: !!parent.splitRoam,
+          roam: !!parent.splitRoam, roamSpeed: spd
         });
       }
       this.emit({ type: 'projSplit', c: parent.charId, kind: kind, x: x, y: y });
@@ -1419,6 +1422,24 @@
             // レーザーなどの固定ビームは移動しない
           } else if (p.stuck) {
             // 地面に張り付いた地雷・骨はそのまま待機
+          } else if (p.roam) {
+            // 分裂したスライムなど、ステージ上を自由に飛び回る弾
+            const rs = p.phase || 0;
+            const baseSpd = p.roamSpeed || Math.hypot(p.vx, p.vy) || 420;
+            let ang = Math.atan2(p.vy, p.vx);
+            ang += (Math.sin(p.t * 2.7 + rs * 1.9) * 1.8 + Math.sin(p.t * 4.9 + rs * 3.3) * 0.7) * dt;
+            const spd = baseSpd * (0.82 + 0.18 * Math.sin(p.t * 2.2 + rs * 1.3));
+            p.vx = Math.cos(ang) * spd;
+            p.vy = Math.sin(ang) * spd;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            const bx1 = STAGE.x1 + 20, bx2 = STAGE.x2 - 20;
+            const by1 = 96, by2 = STAGE.y - p.h * 0.5 - 2;
+            if (p.x < bx1) { p.x = bx1; p.vx = Math.abs(p.vx); }
+            else if (p.x > bx2) { p.x = bx2; p.vx = -Math.abs(p.vx); }
+            if (p.y < by1) { p.y = by1; p.vy = Math.abs(p.vy); }
+            else if (p.y > by2) { p.y = by2; p.vy = -Math.abs(p.vy); }
+            p.baseY = p.y;
           } else if (p.kind === 'boomerang' || p.returning) {
             if (!p.reversed) {
               p.vx = approach(p.vx, 0, p.boomDecel * dt);

@@ -587,6 +587,16 @@
             hb.h = Math.round(hb.h * sy * 10) / 10;
           });
         }
+        if (t.blastScale) {
+          const bx = t.blastScale.w != null ? t.blastScale.w : (t.blastScale.x != null ? t.blastScale.x : 1);
+          const by = t.blastScale.h != null ? t.blastScale.h : (t.blastScale.y != null ? t.blastScale.y : bx);
+          (mv.spawns || []).forEach(function (sp) {
+            const bl = sp.proj && sp.proj.blast;
+            if (!bl) return;
+            if (bl.w != null) bl.w = Math.round(bl.w * bx * 10) / 10;
+            if (bl.h != null) bl.h = Math.round(bl.h * by * 10) / 10;
+          });
+        }
         if (t.damageMul) {
           (mv.hitboxes || []).forEach(function (hb) {
             hb.damage = Math.round(hb.damage * t.damageMul * 100) / 100;

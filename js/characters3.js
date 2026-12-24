@@ -656,7 +656,14 @@
       l: { status: { type: 'bleed', dur: 2.0, dps: 1.8 } }
     },
     meru: {
-      k_ground: { status: { type: 'silence', dur: 2.0 } },
+      k_ground: {
+        status: { type: 'silence', dur: 2.0 },
+        addSpawns: [
+          { t: 0.12, proj: { kind: 'card', ox: 54, oy: -52, speed: 720, vAngle: -3, w: 34, h: 42, life: 0.95, damage: 5, angle: 28, bkb: 280, kbg: 3.0, status: { type: 'silence', dur: 1.8 } } },
+          { t: 0.20, proj: { kind: 'card', ox: 54, oy: -52, speed: 720, vAngle: 0, w: 34, h: 42, life: 0.95, damage: 5, angle: 28, bkb: 280, kbg: 3.0, status: { type: 'silence', dur: 1.8 } } },
+          { t: 0.28, proj: { kind: 'card', ox: 54, oy: -52, speed: 720, vAngle: 3, w: 34, h: 42, life: 0.95, damage: 5, angle: 28, bkb: 280, kbg: 3.0, status: { type: 'silence', dur: 1.8 } } }
+        ]
+      },
       k_ground_forward: { status: { type: 'silence', dur: 0.8 }, hitScale: { w: 1.55, h: 1.35 }, teleport: { t: 0.09, dx: 110 }, invuln: { t0: 0.06, t1: 0.16 } },
       k_ground_back: { status: { type: 'silence', dur: 0.8 }, teleport: { t: 0.07, dx: -120 }, invuln: { t0: 0.05, t1: 0.14 } },
       k_air_forward: { status: { type: 'silence', dur: 1.4 } },
@@ -813,11 +820,15 @@
     kururi: {
       '*': { proj: { wobble: 6 } }
     },
+    tia: {
+      '*': { proj: { sizeMul: 1.6, gs: 1.6 } },
+      k_ground: { blastScale: { w: 1.6, h: 1.6 } }
+    },
     pururu: {
-      k_ground: { proj: { split: 4, splitUp: 1.35, splitSpeed: 640, splitLife: 0.90, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 24 } },
-      k_ground_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 580, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } },
-      k_air_forward: { proj: { split: 3, splitUp: 1.30, splitSpeed: 600, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } },
-      k_air_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 580, splitLife: 0.85, splitJitter: 0.22, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.18, splitSpawnDist: 22 } }
+      k_ground: { proj: { split: 4, splitUp: 1.35, splitSpeed: 560, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 26 } },
+      k_ground_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_forward: { proj: { split: 3, splitUp: 1.30, splitSpeed: 540, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } },
+      k_air_back: { proj: { split: 3, splitUp: 1.25, splitSpeed: 520, splitLife: 5.0, splitRoam: true, splitJitter: 0.24, splitSpeedVar: 0.30, splitLift: 0, splitIgnoreT: 0.25, splitSpawnDist: 24 } }
     }
   };
 
@@ -835,6 +846,15 @@
     SS.CHAR_BY_ID[c.id] = c;
   });
   if (SS.applyProjectileBalance) extras.forEach(function (c) { SS.applyProjectileBalance(c); });
+  // メルのシールカードは4枚撃ち終わったあと 0.5 秒の硬直を追加（全体バランス適用後に上書き）
+  const meruCards = SS.CHAR_BY_ID.meru && SS.CHAR_BY_ID.meru.moves && SS.CHAR_BY_ID.meru.moves.k_ground;
+  if (meruCards) {
+    let lastShot = 0;
+    (meruCards.spawns || []).forEach(function (sp) {
+      if (sp.t != null) lastShot = Math.max(lastShot, sp.t);
+    });
+    meruCards.dur = Math.round((lastShot + 0.5) * 1000) / 1000;
+  }
   // スミレは墨染め弾(k_ground)以外の技の後隙を半分にする
   if (SS.applyRecoveryLag && SS.CHAR_BY_ID.sumire) {
     SS.applyRecoveryLag(SS.CHAR_BY_ID.sumire, 0.5, ['k_ground']);
