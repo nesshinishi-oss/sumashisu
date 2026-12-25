@@ -690,10 +690,7 @@
           }
           ctx = base + (back ? '_back' : '_forward');
         } else ctx = base;
-        if (!f.grounded && key === 'k') {
-          if (f.airSpecialUsed) return false;
-          f.airSpecialUsed = true;
-        }
+        // 空中の必殺技（K）は何度でも出せる（復帰技 L のみ1回制限）
       }
       const move = f.char.moves[ctx];
       if (!move) return false;
@@ -727,7 +724,7 @@
           const d = ev.useInputDir && f.moveDir ? f.moveDir : f.facing;
           f.vx = d * ev.vx;
         }
-        this.emit({ type: 'lunge', c: f.charId, air: !f.grounded, x: f.x, y: f.y });
+        this.emit({ type: 'lunge', c: f.charId, key: f.moveKey, air: !f.grounded, x: f.x, y: f.y });
       } else if (ev.type === 'lift') {
         f.vy += ev.vy || 0;
         if (ev.vy < 0) f.grounded = false;
@@ -735,13 +732,13 @@
       } else if (ev.type === 'recoil') {
         f.vx += f.facing * (ev.vx || 0);
       } else if (ev.type === 'cast') {
-        this.emit({ type: 'cast', c: f.charId, x: f.x, y: f.y, kind: f.move && f.moveKey === 'k_air_back' ? 'back' : 'fwd' });
+        this.emit({ type: 'cast', c: f.charId, key: f.moveKey, pose: f.move ? f.move.pose : '', x: f.x, y: f.y, kind: f.move && f.moveKey === 'k_air_back' ? 'back' : 'fwd' });
       } else if (ev.type === 'recovery') {
-        this.emit({ type: 'recovery', c: f.charId, x: f.x, y: f.y });
+        this.emit({ type: 'recovery', c: f.charId, key: f.moveKey, x: f.x, y: f.y });
       } else if (ev.type === 'slam') {
-        this.emit({ type: 'slam', c: f.charId, x: f.x, y: f.y });
+        this.emit({ type: 'slam', c: f.charId, key: f.moveKey, x: f.x, y: f.y });
       } else if (ev.type === 'armor') {
-        this.emit({ type: 'armor', c: f.charId, x: f.x, y: f.y });
+        this.emit({ type: 'armor', c: f.charId, key: f.moveKey, x: f.x, y: f.y });
       }
     }
 

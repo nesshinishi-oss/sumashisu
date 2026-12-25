@@ -226,39 +226,137 @@
     }
   };
 
+  let autoPreviewCache = null;
+
+  // おまかせ選択時に大きく表示する「？」アート（静止画）
+  function drawAutoPreview(el) {
+    if (!el) return;
+    const w = Math.min(360, Math.round(el.clientWidth || 270));
+    const h = Math.round(el.clientHeight || 270);
+    const dpr = Math.min(1.5, root.devicePixelRatio || 1);
+    const key = w + 'x' + h + '@' + dpr;
+    if (!autoPreviewCache || autoPreviewCache.key !== key) {
+      let url = '';
+      try {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * dpr));
+        c.height = Math.max(1, Math.round(h * dpr));
+        const g = c.getContext('2d');
+        if (g) {
+          g.scale(dpr, dpr);
+          const bg = g.createLinearGradient(0, 0, w, h);
+          bg.addColorStop(0, '#3a2a7a'); bg.addColorStop(0.55, '#1d1248'); bg.addColorStop(1, '#120b30');
+          g.fillStyle = bg; g.fillRect(0, 0, w, h);
+          const cx = w / 2, cy = h * 0.47;
+          const rad = Math.min(w, h);
+          const glow = g.createRadialGradient(cx, cy, 4, cx, cy, rad * 0.62);
+          glow.addColorStop(0, 'rgba(255,227,110,0.34)');
+          glow.addColorStop(0.5, 'rgba(182,166,255,0.16)');
+          glow.addColorStop(1, 'rgba(182,166,255,0)');
+          g.fillStyle = glow; g.fillRect(0, 0, w, h);
+          g.save();
+          g.translate(cx, cy);
+          // 周囲の装飾リング
+          g.strokeStyle = 'rgba(255,227,110,0.38)'; g.lineWidth = 2;
+          g.setLineDash([9, 7]);
+          g.beginPath(); g.arc(0, 0, rad * 0.35, 0, Math.PI * 2); g.stroke();
+          g.setLineDash([]);
+          // キラキラ
+          [[-0.34, -0.24, 0.045], [0.33, -0.18, 0.036], [0.36, 0.22, 0.05], [-0.3, 0.26, 0.03]].forEach(function (sp, i) {
+            const sx = sp[0] * rad, sy = sp[1] * rad, sr = sp[2] * rad;
+            g.save(); g.translate(sx, sy); g.rotate(i * 0.5);
+            g.fillStyle = i % 2 ? '#9df3ff' : '#ffd166';
+            g.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const r = k % 2 === 0 ? sr : sr * 0.36;
+              const a = k * Math.PI / 4;
+              if (k === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+              else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            g.closePath(); g.fill(); g.restore();
+          });
+          // 大きく揺れる「？」
+          const fs = Math.round(rad * 0.56);
+          g.font = '900 ' + fs + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.rotate(-0.08);
+          g.lineJoin = 'round';
+          g.lineWidth = Math.max(6, fs * 0.12);
+          g.strokeStyle = '#4a2270';
+          g.strokeText('?', 0, fs * 0.03);
+          const fg = g.createLinearGradient(0, -fs * 0.5, 0, fs * 0.5);
+          fg.addColorStop(0, '#fff6c9'); fg.addColorStop(0.55, '#ffe36e'); fg.addColorStop(1, '#ff9dc0');
+          g.fillStyle = fg;
+          g.fillText('?', 0, fs * 0.03);
+          g.rotate(0.08);
+          g.font = '900 ' + Math.max(10, Math.round(rad * 0.085)) + 'px "M PLUS Rounded 1c", sans-serif';
+          g.fillStyle = '#d9cbff';
+          g.fillText('RANDOM', 0, rad * 0.37);
+          g.restore();
+          url = c.toDataURL('image/png');
+        }
+      } catch (e) { url = ''; }
+      autoPreviewCache = { key: key, url: url };
+    }
+    if (autoPreviewCache.url) {
+      el.src = autoPreviewCache.url;
+      el._charId = null;
+      el.alt = 'おまかせ（ランダム）';
+    }
+  }
+
   UI.updateSelectDetail = function (state) {
+    const autoSel = !!state.charAuto;
     const char = SS.CHAR_BY_ID[state.selectedChar] || SS.CHARACTERS[0];
     if (!char) return;
     const set = function (id, text) { const el = document.getElementById(id); if (el) el.textContent = text; };
-    set('detail-name', char.name);
-    set('detail-reading', char.reading);
-    set('detail-subtitle', char.title);
-    set('detail-catch', char.catch);
-    set('detail-profile', char.profile);
     const themeEl = document.getElementById('detail-theme');
-    if (themeEl) {
-      themeEl.textContent = '属性：' + (THEME_LABEL[char.theme] || '');
-      themeEl.style.color = THEME_COLOR[char.theme] || '#fff';
-    }
     const glyphEl = document.getElementById('detail-glyphs');
-    const rating = RATINGS[char.id] || [3, 3, 3];
-    if (glyphEl) {
-      glyphEl.innerHTML = char.glyph.map(function (g, i) {
-        let pips = '';
-        for (let k = 0; k < 5; k++) pips += '<i class="' + (k < rating[i] ? 'on' : '') + '"></i>';
-        return '<div class="glyph-row"><span>' + esc(g) + '</span><div class="pips2">' + pips + '</div></div>';
-      }).join('');
-    }
     const movesEl = document.getElementById('detail-moves');
-    if (movesEl) {
-      movesEl.innerHTML = MOVE_ROWS.map(function (row) {
-        const m = char.moves[row[0]];
-        if (!m) return '';
-        return '<li><span class="mv-cond">' + row[1] + '<small>' + row[2] + '</small></span><span class="mv-name">' + esc(m.name || '') + '</span></li>';
-      }).join('');
+    if (autoSel) {
+      // おまかせ選択時は、大きな表示も含めて「？」のランダム表示にする
+      set('detail-name', 'おまかせ');
+      set('detail-reading', 'RANDOM');
+      set('detail-subtitle', 'ランダムセレクト');
+      set('detail-catch', '「次は誰が来るかな？お楽しみに！」');
+      set('detail-profile', 'キャラクターは対戦ごとに全キャラクターからランダムで選ばれます。誰が来ても戦えるように準備しておきましょう。');
+      if (themeEl) {
+        themeEl.textContent = '属性：？？？';
+        themeEl.style.color = '#ffd166';
+      }
+      if (glyphEl) {
+        glyphEl.innerHTML = '<div class="glyph-row auto-glyph"><span>おまかせ</span><div class="pips2"><i></i><i></i><i></i><i></i><i></i></div></div>';
+      }
+      if (movesEl) {
+        movesEl.innerHTML = '<li><span class="mv-cond">おまかせ<small>全キャラ</small></span><span class="mv-name">対戦ごとにランダムで決まります</span></li>';
+      }
+    } else {
+      set('detail-name', char.name);
+      set('detail-reading', char.reading);
+      set('detail-subtitle', char.title);
+      set('detail-catch', char.catch);
+      set('detail-profile', char.profile);
+      if (themeEl) {
+        themeEl.textContent = '属性：' + (THEME_LABEL[char.theme] || '');
+        themeEl.style.color = THEME_COLOR[char.theme] || '#fff';
+      }
+      const rating = RATINGS[char.id] || [3, 3, 3];
+      if (glyphEl) {
+        glyphEl.innerHTML = char.glyph.map(function (g, i) {
+          let pips = '';
+          for (let k = 0; k < 5; k++) pips += '<i class="' + (k < rating[i] ? 'on' : '') + '"></i>';
+          return '<div class="glyph-row"><span>' + esc(g) + '</span><div class="pips2">' + pips + '</div></div>';
+        }).join('');
+      }
+      if (movesEl) {
+        movesEl.innerHTML = MOVE_ROWS.map(function (row) {
+          const m = char.moves[row[0]];
+          if (!m) return '';
+          return '<li><span class="mv-cond">' + row[1] + '<small>' + row[2] + '</small></span><span class="mv-name">' + esc(m.name || '') + '</span></li>';
+        }).join('');
+      }
     }
     const cards = document.querySelectorAll('#select-cards .char-card');
-    const autoSel = !!state.charAuto;
     for (let i = 0; i < cards.length; i++) {
       const isAuto = cards[i].getAttribute('data-select-auto') === '1';
       const on = isAuto ? autoSel : (!autoSel && cards[i].getAttribute('data-select-char') === char.id);
@@ -267,20 +365,28 @@
     }
     const prev = document.getElementById('select-preview');
     if (prev) {
-      prev._charId = char.id;
+      prev._charId = autoSel ? null : char.id;
+      prev.alt = autoSel ? 'おまかせ（ランダム）' : (char.name + 'の立ち絵');
       const drawPrev = function () {
-        if (prev.isConnected && prev.clientWidth > 0) UI.drawSelectPreview(prev, char.id);
+        if (!prev.isConnected || prev.clientWidth <= 0) return;
+        if (autoSel) drawAutoPreview(prev);
+        else UI.drawSelectPreview(prev, char.id);
       };
       if (prev.clientWidth > 0) drawPrev();
       else if (root.requestAnimationFrame) root.requestAnimationFrame(drawPrev);
     }
     const rootEl = document.querySelector('.select-detail');
-    if (rootEl) { rootEl.style.setProperty('--c', char.colors.main); rootEl.style.setProperty('--c2', char.colors.glow); }
+    if (rootEl) {
+      rootEl.classList.toggle('auto-selected', autoSel);
+      rootEl.style.setProperty('--c', autoSel ? '#b6a6ff' : char.colors.main);
+      rootEl.style.setProperty('--c2', autoSel ? '#ffd166' : char.colors.glow);
+    }
   };
 
   // 選択中のキャラクターは 1 枚の静止画像（<img>）として表示する
   UI.drawSelectPreview = function (el, charId) {
     if (!el) return;
+    if (!charId) { drawAutoPreview(el); return; }
     const SP = SS.Sprites;
     const opt = {
       t: 0.42, cycle: HERO_CYCLES[charId] || ['idle', 'slash', 'cast', 'rise'],
@@ -292,7 +398,7 @@
       const url = SP.previewDataURL(charId, Object.assign({
         w: w, h: h
       }, opt));
-      if (url) { el.src = url; el._charId = charId; }
+      if (url) { el.src = url; el._charId = charId; el.alt = ((SS.CHAR_BY_ID[charId] && SS.CHAR_BY_ID[charId].name) || charId) + 'の立ち絵'; }
       return;
     }
     SP.drawPreview(el, charId, opt);

@@ -110,7 +110,31 @@
       const q = clamp(Math.round(Math.min(want, this.qCap) * 100) / 100, this.qFloor, this.qCap);
       const w = Math.round(W * q), h = Math.round(H * q);
       if (this.canvas.width !== w || this.canvas.height !== h) {
+        // 内部解像度を変えるとキャンバスの内容が消える。自動画質調整のたびに
+        // 一瞬真っ暗になるのを防ぐため、直前の絵を退避して新しいサイズへ引き継ぐ。
+        let snapshot = null;
+        if (this.canvas.width > 0 && this.canvas.height > 0 && typeof document !== 'undefined') {
+          try {
+            snapshot = document.createElement('canvas');
+            snapshot.width = this.canvas.width;
+            snapshot.height = this.canvas.height;
+            const sg = snapshot.getContext('2d');
+            if (sg) sg.drawImage(this.canvas, 0, 0);
+            else snapshot = null;
+          } catch (e) { snapshot = null; }
+        }
         this.canvas.width = w; this.canvas.height = h;
+        if (snapshot && this.ctx) {
+          try {
+            const c = this.ctx;
+            c.save();
+            c.setTransform(1, 0, 0, 1, 0, 0);
+            c.globalAlpha = 1;
+            c.globalCompositeOperation = 'source-over';
+            c.drawImage(snapshot, 0, 0, w, h);
+            c.restore();
+          } catch (e) {}
+        }
         this.needsRedraw = true; // サイズ変更で内容が消えるので描き直しが必要
       }
       this.q = q;
@@ -200,6 +224,19 @@
       this._lastOpts = opts;
       const ctx = this.ctx;
       ctx.setTransform(this.q, 0, 0, this.q, 0, 0);
+      // 前のフレームで描画状態が漏れても白飛び・黒画面にならないよう毎回リセットする
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      if ('filter' in ctx) ctx.filter = 'none';
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'rgba(0,0,0,0)';
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineWidth = 1;
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+      if (ctx.setLineDash) ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
       ctx.clearRect(0, 0, W, H);
 
       const shake = game.shake || 0;

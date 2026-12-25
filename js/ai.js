@@ -178,7 +178,7 @@
     // 現在の技の攻撃範囲・発生タイミング
     attackInfo(opp) {
       const om = opp.move;
-      const info = { hasHit: false, activeStart: 0, activeEnd: 0, front: 0, back: 0, needRise: 0, hasProj: false, lungeBig: false };
+      const info = { hasHit: false, hasSpawn: false, hasActive: false, activeStart: 0, activeEnd: 0, spawnEnd: 0, front: 0, back: 0, needRise: 0, hasProj: false, lungeBig: false };
       if (!om) return info;
       const hbs = om.hitboxes || [];
       for (let i = 0; i < hbs.length; i++) {
@@ -202,9 +202,18 @@
       info.back += lunge * 0.25;
       if (om.spawns && om.spawns.length) {
         for (let i = 0; i < om.spawns.length; i++) {
-          const pr = om.spawns[i].proj;
+          const sp = om.spawns[i];
+          const pr = sp && sp.proj;
+          if (sp && sp.t != null) { info.hasSpawn = true; info.spawnEnd = Math.max(info.spawnEnd, sp.t); }
           if (pr && (pr.speed || 0) > 100) info.hasProj = true;
         }
+      }
+      // 攻撃判定（近接ヒットボックスまたは飛び道具の発射）が終わった後は硬直。
+      // 飛び道具技だけの技でも、発射後に反撃できるよう硬直開始時刻を求める。
+      info.hasActive = info.hasHit || info.hasSpawn;
+      if (info.hasActive) {
+        if (!info.hasHit) info.activeStart = 0;
+        info.activeEnd = Math.max(info.hasHit ? info.activeEnd : 0, info.hasSpawn ? info.spawnEnd + 0.04 : 0);
       }
       return info;
     }
@@ -457,9 +466,16 @@
       const oppLanding = opp.state === 'landing';
       if (oppLanding && !this.oppWasLanding) this.punishRoll = Math.random() < p.punish;
       this.oppWasLanding = oppLanding;
-      const oppEndlag = !!(oppAtk && ainfo && ainfo.hasHit && opp.stateT > ainfo.activeEnd + 0.015);
-      if ((oppEndlag || oppLanding) && this.punishRoll) this.punishT = 0.24;
-      if (prevOppAtk && !oppAtk && opp.state === 'free' && this.punishRoll) this.punishT = Math.max(this.punishT, 0.15);
+      const oppEndlag = !!(oppAtk && ainfo && ainfo.hasActive && opp.stateT > ainfo.activeEnd + 0.015);
+      // 技の硬直に入った瞬間、開始時のロールに失敗していてもレベル相応に再判定する。
+      // （硬直中の毎フレーム判定にすると低レベルでも必ず反撃してしまうため、入り際の1回だけ）
+      if (oppEndlag && !this.oppWasEndlag && !this.punishRoll) this.punishRoll = Math.random() < p.punish;
+      if ((oppEndlag || oppLanding) && this.punishRoll) this.punishT = Math.max(this.punishT, 0.24);
+      if (prevOppAtk && !oppAtk && opp.state === 'free') {
+        if (!this.punishRoll && !this.oppWasEndlag) this.punishRoll = Math.random() < p.punish;
+        if (this.punishRoll) this.punishT = Math.max(this.punishT, 0.15);
+      }
+      this.oppWasEndlag = oppEndlag;
 
       // 着地・復活で「今回のストックの復帰ミス判定」を更新
       if (me.grounded && !this.wasGrounded) this.needGimp = true;

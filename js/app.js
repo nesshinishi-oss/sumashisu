@@ -519,12 +519,12 @@
       case 'go': A.sfx('go'); break;
       case 'jump': A.sfx('jump'); break;
       case 'djump': A.sfx('djump'); break;
-      case 'swing': A.sfx('swing', { heavy: ev.heavy }); break;
-      case 'lunge': A.sfx('lunge'); break;
-      case 'cast': A.sfx('cast'); break;
-      case 'recovery': A.sfx('recovery'); break;
-      case 'slam': A.sfx('slam'); break;
-      case 'armor': A.sfx('armor'); break;
+      case 'swing': A.sfx('swing', { heavy: ev.heavy, c: ev.c, key: ev.key, pose: ev.pose }); break;
+      case 'lunge': A.sfx('lunge', { c: ev.c, key: ev.key }); break;
+      case 'cast': A.sfx('cast', { c: ev.c, key: ev.key, pose: ev.pose, kind: ev.kind }); break;
+      case 'recovery': A.sfx('recovery', { c: ev.c, key: ev.key }); break;
+      case 'slam': A.sfx('slam', { c: ev.c, key: ev.key }); break;
+      case 'armor': A.sfx('armor', { c: ev.c, key: ev.key }); break;
       case 'clash': A.sfx('clash'); break;
       case 'starBlock': A.sfx('starBlock'); break;
       case 'comboBig': A.sfx('comboBig', { n: ev.n }); break;
@@ -916,7 +916,7 @@
       resizeBackdrop();
       if (state.screen === 'select') {
         const prev = $('select-preview');
-        if (prev) SS.UI.drawSelectPreview(prev, state.selectedChar);
+        if (prev) SS.UI.drawSelectPreview(prev, state.charAuto ? null : state.selectedChar);
       }
     });
     root.addEventListener('orientationchange', function () {
@@ -1260,7 +1260,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222q');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222r');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

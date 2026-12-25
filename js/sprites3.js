@@ -319,13 +319,14 @@
     return SP._bg;
   };
 
-  /* 背景（空＋オーロラ）を 1 枚のキャンバスに焼き込み、毎フレームは 1 回の
-   * drawImage で済ませる。オーロラは約 10fps で更新して負荷を抑える。 */
-  SP._bgFrame = null;
-  SP._bgFrameT = -99;
-  SP._bgFrameGen = -1;
-  SP._bgFrameCheck = 0;
+  /* オーロラは 1/4 解像度の小さなキャンバスに描き、毎フレームは
+   * 軽い合成 1 回で済ませる。背景本体（_bg）は再合成しない。 */
+  SP._auroraCv = null;
+  SP._auroraT = -99;
+  SP._auroraGen = -1;
+  SP._auroraCheck = 0;
   const AURORA_INTERVAL = 0.1;
+  const AURORA_W = 320, AURORA_H = 180;
 
   function paintAurora(g, t) {
     g.save();
@@ -347,20 +348,21 @@
     g.restore();
   }
 
-  function updateBgFrame(t) {
-    if (!SP._bgFrame) {
-      SP._bgFrame = document.createElement('canvas');
-      SP._bgFrame.width = 1280; SP._bgFrame.height = 720;
+  function updateAuroraFrame(t) {
+    if (!SP._auroraCv) {
+      SP._auroraCv = document.createElement('canvas');
+      SP._auroraCv.width = AURORA_W; SP._auroraCv.height = AURORA_H;
     }
-    const fg = SP._bgFrame.getContext('2d');
+    const fg = SP._auroraCv.getContext('2d');
     if (!fg) return;
     fg.setTransform(1, 0, 0, 1, 0, 0);
     fg.globalAlpha = 1;
     fg.globalCompositeOperation = 'source-over';
-    fg.drawImage(SP.getBg(), 0, 0);
+    fg.clearRect(0, 0, AURORA_W, AURORA_H);
+    fg.setTransform(AURORA_W / 1280, 0, 0, AURORA_H / 720, 0, 0);
     paintAurora(fg, t);
-    SP._bgFrameT = t;
-    SP._bgFrameGen = SP._bgGen;
+    SP._auroraT = t;
+    SP._auroraGen = SP._bgGen;
   }
 
   SP.drawBackground = function (ctx, t) {
@@ -369,27 +371,31 @@
       return;
     }
     const now = nowMs();
-    let needFrame = !SP._bgFrame || SP._bgFrameGen !== SP._bgGen || Math.abs(t - SP._bgFrameT) > AURORA_INTERVAL;
-    if (!needFrame && now - SP._bgFrameCheck > 1500) {
-      SP._bgFrameCheck = now;
-      // 左上は空＋オーロラで必ず不透明。破棄されていたら作り直す
-      if (!canvasHasPixel(SP._bgFrame, 8, 8)) needFrame = true;
+    SP.getBg();
+    ctx.drawImage(SP._bg, 0, 0);
+
+    // オーロラ（低解像度キャッシュを加算合成）
+    let needAurora = !SP._auroraCv || SP._auroraGen !== SP._bgGen || Math.abs(t - SP._auroraT) > AURORA_INTERVAL;
+    if (!needAurora && now - SP._auroraCheck > 1500) {
+      SP._auroraCheck = now;
+      if (!canvasHasPixel(SP._auroraCv, AURORA_W >> 1, 40)) needAurora = true;
     }
-    if (needFrame) {
+    if (needAurora) {
       try {
-        updateBgFrame(t);
+        updateAuroraFrame(t);
       } catch (e) {
-        SP._bg = null; SP._bgCheck = 0; SP._bgFrame = null;
-        updateBgFrame(t);
+        SP._auroraCv = null;
+        updateAuroraFrame(t);
       }
-      SP._bgFrameCheck = now;
+      SP._auroraCheck = now;
     }
     try {
-      ctx.drawImage(SP._bgFrame, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(SP._auroraCv, 0, 0, 1280, 720);
+      ctx.restore();
     } catch (e) {
-      SP._bgFrame = null;
-      updateBgFrame(t);
-      ctx.drawImage(SP._bgFrame, 0, 0);
+      SP._auroraCv = null;
     }
     // またたく星（動的）
     for (let i = 0; i < 14; i++) {

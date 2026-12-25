@@ -12,6 +12,20 @@
     const midi = 12 * (parseInt(m[2], 10) + 1) + NOTE[m[1]];
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
+  // 技（キャラID＋技キー＋ポーズ）から決定論的な音色パラメータを作る
+  function hashStr(s) {
+    let h = 2166136261;
+    s = String(s || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function moveSeed(opt) {
+    return hashStr((opt.c || '') + '|' + (opt.key || '') + '|' + (opt.pose || '') + '|' + (opt.kind || ''));
+  }
+  function semiMul(semi) { return Math.pow(2, semi / 12); }
 
   const AudioSys = {
     ctx: null, master: null, sfxGain: null, musicGain: null, noiseBuf: null,
@@ -126,13 +140,58 @@
           T({ freq: 480, to: 940, dur: 0.14, type: 'triangle', vol: 0.17 });
           T({ freq: 960, to: 1500, dur: 0.12, type: 'sine', vol: 0.07, delay: 0.03 });
           break;
-        case 'swing':
-          N({ filter: 'bandpass', freq: opt.heavy ? 900 : 1900, toFreq: opt.heavy ? 380 : 900, dur: opt.heavy ? 0.16 : 0.09, vol: opt.heavy ? 0.22 : 0.13, q: 1.2 });
+        case 'swing': {
+          const h = moveSeed(opt);
+          if (!opt.c && !opt.key && !opt.pose) {
+            N({ filter: 'bandpass', freq: opt.heavy ? 900 : 1900, toFreq: opt.heavy ? 380 : 900, dur: opt.heavy ? 0.16 : 0.09, vol: opt.heavy ? 0.22 : 0.13, q: 1.2 });
+            break;
+          }
+          // 技ごとに音程・音色・ノイズの帯域を変える（同じ技は毎回同じ音）
+          const pose = opt.pose || 'slash';
+          const pm = semiMul((h % 25) - 12);
+          const color = (h >>> 5) % 6;
+          const wave = ['triangle', 'sawtooth', 'square', 'sine'][(h >>> 9) % 4];
+          const heavy = !!opt.heavy || pose === 'slam' || pose === 'burst';
+          const dur = (heavy ? 0.15 : 0.085) + ((h >>> 13) % 5) * 0.008;
+          if (pose === 'slam') {
+            N({ filter: 'lowpass', freq: 860 * pm, toFreq: 110 * pm, dur: dur + 0.03, vol: 0.24, q: 0.9 });
+            T({ freq: 118 * pm, to: 52 * pm, dur: dur + 0.05, type: wave, vol: 0.18, lowpass: 1100 });
+            T({ freq: 230 * pm, to: 120 * pm, dur: dur, type: 'square', vol: 0.05, delay: 0.012, lowpass: 1800 });
+          } else if (pose === 'thrust' || pose === 'dash') {
+            N({ filter: 'bandpass', freq: 1500 * pm + color * 120, toFreq: 3600 * pm + color * 180, dur: dur * 0.9, vol: 0.18, q: 1.5 });
+            T({ freq: 430 * pm + color * 35, to: 760 * pm + color * 45, dur: dur, type: wave, vol: 0.1, lowpass: 2600 });
+            T({ freq: (620 + color * 60) * pm, dur: 0.07, type: 'sine', vol: 0.05, delay: 0.025 });
+          } else if (pose === 'spin' || pose === 'burst') {
+            N({ filter: 'bandpass', freq: 700 * pm + color * 90, toFreq: 2300 * pm, dur: dur + 0.02, vol: 0.15, q: 1.1 });
+            N({ filter: 'highpass', freq: 1400 * pm + color * 100, toFreq: 900 * pm, dur: dur, vol: 0.09, q: 1.8, delay: 0.025 });
+            T({ freq: (310 + color * 40) * pm, to: (480 + color * 50) * pm, dur: dur + 0.04, type: wave, vol: 0.11, lowpass: 2000 });
+          } else if (pose === 'rise') {
+            N({ filter: 'bandpass', freq: 520 * pm + color * 70, toFreq: 1900 * pm, dur: dur + 0.06, vol: 0.17, q: 1.2 });
+            T({ freq: (260 + color * 25) * pm, to: (560 + color * 40) * pm, dur: dur + 0.06, type: wave, vol: 0.12, lowpass: 2200 });
+          } else if (pose === 'cast') {
+            N({ filter: 'highpass', freq: 2200 * pm, toFreq: 1300 * pm, dur: dur, vol: 0.1, q: 1.4 });
+            T({ freq: (520 + color * 55) * pm, to: (760 + color * 65) * pm, dur: dur + 0.02, type: wave, vol: 0.13, lowpass: 3000 });
+            T({ freq: (900 + color * 70) * pm, dur: 0.08, type: 'sine', vol: 0.05, delay: 0.02 });
+          } else {
+            // slash 系：技ごとに帯域と倍音をずらした斬撃音
+            N({ filter: 'bandpass', freq: (1500 + color * 190) * pm, toFreq: (420 + color * 55) * pm, dur: dur, vol: heavy ? 0.24 : 0.16, q: 1.25 + (color % 3) * 0.15 });
+            T({ freq: (240 + color * 34) * pm, to: (480 + color * 48) * pm, dur: dur + 0.015, type: wave, vol: heavy ? 0.13 : 0.085, lowpass: 2400 });
+            T({ freq: (1050 + color * 110) * pm, to: (1700 + color * 150) * pm, dur: 0.065, type: color % 2 ? 'sine' : 'triangle', vol: 0.045, delay: 0.012 });
+          }
           break;
-        case 'lunge':
-          N({ filter: 'bandpass', freq: 500, toFreq: 2400, dur: 0.18, vol: 0.16, q: 0.9 });
-          T({ freq: 180, to: 420, dur: 0.15, type: 'sawtooth', vol: 0.06, lowpass: 900 });
+        }
+        case 'lunge': {
+          if (!opt.c && !opt.key) {
+            N({ filter: 'bandpass', freq: 500, toFreq: 2400, dur: 0.18, vol: 0.16, q: 0.9 });
+            T({ freq: 180, to: 420, dur: 0.15, type: 'sawtooth', vol: 0.06, lowpass: 900 });
+            break;
+          }
+          const h = moveSeed(opt);
+          const pm = semiMul((h % 17) - 8);
+          N({ filter: 'bandpass', freq: (460 + (h % 5) * 80) * pm, toFreq: (2100 + (h >>> 3) % 5 * 220) * pm, dur: 0.13 + (h % 4) * 0.015, vol: 0.14, q: 1.0 });
+          T({ freq: (170 + (h >>> 4) % 60) * pm, to: (380 + (h >>> 7) % 90) * pm, dur: 0.12, type: ['sawtooth', 'triangle', 'square'][h % 3], vol: 0.055, lowpass: 1100 + (h % 3) * 300 });
           break;
+        }
         case 'hit': {
           const heavy = !!opt.heavy;
           N({ filter: 'lowpass', freq: heavy ? 2200 : 3200, toFreq: 220, dur: heavy ? 0.2 : 0.1, vol: heavy ? 0.42 : 0.26 });
@@ -148,23 +207,71 @@
           }
           break;
         }
-        case 'slam':
-          N({ filter: 'lowpass', freq: 900, toFreq: 90, dur: 0.32, vol: 0.4 });
-          T({ freq: 95, to: 34, dur: 0.34, type: 'sine', vol: 0.5 });
+        case 'slam': {
+          const h = moveSeed(opt);
+          if (!opt.c && !opt.key) {
+            N({ filter: 'lowpass', freq: 900, toFreq: 90, dur: 0.32, vol: 0.4 });
+            T({ freq: 95, to: 34, dur: 0.34, type: 'sine', vol: 0.5 });
+            break;
+          }
+          const pm = semiMul((h % 15) - 7);
+          N({ filter: 'lowpass', freq: (760 + (h % 4) * 90) * pm, toFreq: (80 + (h >>> 3) % 30) * pm, dur: 0.24 + (h % 4) * 0.02, vol: 0.3 });
+          T({ freq: (88 + (h >>> 5) % 34) * pm, to: (34 + (h >>> 7) % 12) * pm, dur: 0.26 + (h % 3) * 0.025, type: ['sine', 'triangle', 'sawtooth'][h % 3], vol: 0.34, lowpass: 900 });
+          T({ freq: (190 + (h >>> 9) % 70) * pm, to: 70, dur: 0.12, type: 'square', vol: 0.05, delay: 0.01, lowpass: 1300 });
           break;
-        case 'cast':
-          T({ freq: 520, to: 1040, dur: 0.16, type: 'sine', vol: 0.16 });
-          T({ freq: 780, to: 1560, dur: 0.16, type: 'triangle', vol: 0.08, delay: 0.03 });
+        }
+        case 'cast': {
+          const h = moveSeed(opt);
+          if (!opt.c && !opt.key) {
+            T({ freq: 520, to: 1040, dur: 0.16, type: 'sine', vol: 0.16 });
+            T({ freq: 780, to: 1560, dur: 0.16, type: 'triangle', vol: 0.08, delay: 0.03 });
+            break;
+          }
+          // 技ごとに音階・波形・和音構成を変えた発動音
+          const pm = semiMul((h % 25) - 12);
+          const back = opt.kind === 'back';
+          const base = (back ? 300 : 420) * pm;
+          const wave = ['sine', 'triangle', 'square', 'sawtooth'][(h >>> 4) % 4];
+          const wave2 = ['triangle', 'sine', 'sawtooth', 'square'][(h >>> 7) % 4];
+          const c = (h >>> 10) % 4;
+          const shift = c === 0 ? 1.5 : (c === 1 ? 1.25 : (c === 2 ? 1.333 : 1.6));
+          if (back) {
+            T({ freq: base * 1.5, to: base * 0.7, dur: 0.17, type: wave, vol: 0.13, lowpass: 2800 });
+            T({ freq: base * 2.1, to: base * 0.95, dur: 0.15, type: wave2, vol: 0.065, delay: 0.025 });
+          } else {
+            T({ freq: base, to: base * shift, dur: 0.16, type: wave, vol: 0.14, lowpass: 3000 });
+            T({ freq: base * shift, to: base * shift * 1.5, dur: 0.16, type: wave2, vol: 0.065, delay: 0.03 });
+          }
+          N({ filter: 'highpass', freq: (2600 + (h % 4) * 350) * (back ? 0.8 : 1), dur: 0.11, vol: 0.035, delay: 0.008 });
+          if ((h >>> 12) % 3 === 0) T({ freq: base * 2, dur: 0.1, type: 'sine', vol: 0.045, delay: 0.045 });
           break;
-        case 'recovery':
-          T({ freq: 240, to: 880, dur: 0.28, type: 'sawtooth', vol: 0.12, lowpass: 1600 });
-          T({ freq: 480, to: 1320, dur: 0.25, type: 'triangle', vol: 0.1, delay: 0.04 });
-          N({ filter: 'highpass', freq: 1200, dur: 0.26, vol: 0.12 });
+        }
+        case 'recovery': {
+          const h = moveSeed(opt);
+          if (!opt.c && !opt.key) {
+            T({ freq: 240, to: 880, dur: 0.28, type: 'sawtooth', vol: 0.12, lowpass: 1600 });
+            T({ freq: 480, to: 1320, dur: 0.25, type: 'triangle', vol: 0.1, delay: 0.04 });
+            N({ filter: 'highpass', freq: 1200, dur: 0.26, vol: 0.12 });
+            break;
+          }
+          const pm = semiMul((h % 17) - 6);
+          T({ freq: (220 + (h % 4) * 30) * pm, to: (760 + (h % 5) * 70) * pm, dur: 0.25 + (h % 3) * 0.02, type: ['sawtooth', 'square', 'triangle'][h % 3], vol: 0.1, lowpass: 1500 + (h % 4) * 250 });
+          T({ freq: (460 + (h >>> 4) % 80) * pm, to: (1180 + (h >>> 7) % 160) * pm, dur: 0.22, type: ['triangle', 'sine', 'sawtooth'][(h >>> 3) % 3], vol: 0.08, delay: 0.035 });
+          N({ filter: 'highpass', freq: (1000 + (h % 5) * 180) * pm, dur: 0.22, vol: 0.09 });
           break;
-        case 'armor':
-          T({ freq: 880, dur: 0.18, type: 'square', vol: 0.09, lowpass: 2600 });
-          T({ freq: 1320, dur: 0.14, type: 'square', vol: 0.06, delay: 0.02, lowpass: 3000 });
+        }
+        case 'armor': {
+          const h = moveSeed(opt);
+          if (!opt.c && !opt.key) {
+            T({ freq: 880, dur: 0.18, type: 'square', vol: 0.09, lowpass: 2600 });
+            T({ freq: 1320, dur: 0.14, type: 'square', vol: 0.06, delay: 0.02, lowpass: 3000 });
+            break;
+          }
+          const pm = semiMul((h % 19) - 8);
+          T({ freq: (760 + (h % 5) * 55) * pm, dur: 0.15, type: ['square', 'triangle', 'sawtooth'][h % 3], vol: 0.085, lowpass: 2400 + (h % 3) * 400 });
+          T({ freq: (1150 + (h >>> 5) % 140) * pm, dur: 0.13, type: ['square', 'sine', 'triangle'][(h >>> 3) % 3], vol: 0.055, delay: 0.018, lowpass: 2800 });
           break;
+        }
         case 'clash':
           // 刃と刃がぶつかる金属音
           N({ filter: 'bandpass', freq: 3200, toFreq: 1400, dur: 0.16, vol: 0.3, q: 2.2 });
