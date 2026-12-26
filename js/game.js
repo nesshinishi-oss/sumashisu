@@ -46,6 +46,18 @@
     speed: { name: 'いなずま', label: 'スピードアップ！', color: '#6fe3ff', glow: '#d6f8ff' },
     power: { name: 'グローブ', label: 'パワーアップ！', color: '#ff7a9c', glow: '#ffd0dc' }
   };
+  // フィーバー: 攻撃を当てる／受けることでヒートが溜まり、満タンで一定時間
+  // 攻撃力・ふっとばし・移動速度が上がる逆転のチャンス（KO中は発動解除）
+  const FEVER = {
+    threshold: 100,
+    gainDealt: 0.8,
+    gainTaken: 0.45,
+    clashGain: 12,
+    duration: 6.5,
+    dmgMul: 1.2,
+    kbMul: 1.12,
+    speedMul: 1.12
+  };
   // 技の系統ごとの補正（dmg: ダメージ倍率 / kb: ふっとばし倍率）
   const ATTACK_TUNING = {
     normal: { dmg: 1, kb: 1 },
@@ -176,7 +188,7 @@
         landLag: 0, hitFlash: 0,
         comboBy: -1, comboCount: 0, comboDamage: 0, comboTimer: 0,
         maxCombo: 0, maxComboDamage: 0,
-        haste: 0, power: 0, star: 0,
+        haste: 0, power: 0, star: 0, heat: 0, fever: 0,
         kos: 0, falls: 0, lastHitBy: -1,
         status: makeStatus(),
         dotAcc: 0,
@@ -313,6 +325,9 @@
         }
         if (clashPos) {
           clashed = true;
+          // クラッシュでも双方のヒートが少し上がる
+          this.addHeat(c0, FEVER.clashGain);
+          this.addHeat(c1, FEVER.clashGain);
           for (let i = 0; i < 2; i++) {
             const f = this.fighters[i];
             const dir = f.x <= this.other(f).x ? -1 : 1;
@@ -377,6 +392,10 @@
       if (f.haste > 0) f.haste = Math.max(0, f.haste - dt);
       if (f.power > 0) f.power = Math.max(0, f.power - dt);
       if (f.star > 0) f.star = Math.max(0, f.star - dt);
+      if (f.fever > 0) {
+        f.fever = Math.max(0, f.fever - dt);
+        if (f.fever <= 0) { f.fever = 0; f.heat = 0; }
+      }
 
       // 状態異常（燃焼・毒・鈍足・拘束・標的）
       const fst = f.status;
@@ -558,7 +577,7 @@
       const rooted = fst.root > 0;
       const slowed = fst.slow > 0;
       const speedMul = slowed ? 0.52 : 1;
-      const hasteMul = f.haste > 0 ? ITEM.hasteMul : 1;
+      const hasteMul = (f.haste > 0 ? ITEM.hasteMul : 1) * (f.fever > 0 ? FEVER.speedMul : 1);
       const dir = rooted ? 0 : inp.dir;
       const jumpPressed = inp.jumpP && !rooted;
 
@@ -894,7 +913,8 @@
       f.hitstun = 0; f.hitstop = 0; f.invuln = 0;
       f.state = 'dead'; f.stateT = 0; f.moveKey = null; f.move = null; f.hitGroups = {};
       f.status = makeStatus();
-      f.haste = 0; f.power = 0; f.star = 0;
+      if (f.fever > 0) f.heat = 0;
+      f.haste = 0; f.power = 0; f.star = 0; f.fever = 0;
       f.dotAcc = 0;
       f.vx = 0; f.vy = 0; f.grounded = false;
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true; f.fastFall = false;
@@ -930,7 +950,8 @@
       f.jumpsLeft = (f.char.stats && f.char.stats.airJumps) || 1; f.recoveryUsed = false; f.airSpecialUsed = false;
       f.moveSpIdx = 0; f.dotAcc = 0;
       f.status = makeStatus();
-      f.haste = 0; f.power = 0; f.star = 0;
+      if (f.fever > 0) f.heat = 0;
+      f.haste = 0; f.power = 0; f.star = 0; f.fever = 0;
       f.jumpBuf = 0; f.coyote = 0; f.usedCoyote = true;
       f.hitstun = 0; f.hitstop = 0; f.invuln = 2.0; f.hitFlash = 0;
       f.comboBy = -1; f.comboCount = 0; f.comboDamage = 0; f.comboTimer = 0;
@@ -989,8 +1010,10 @@
         return true;
       }
       const tune = ATTACK_TUNING[hit.tag] || ATTACK_TUNING.normal;
+      const feverAtk = !!(attacker && attacker !== victim && attacker.fever > 0);
       const powerMul = (attacker && attacker !== victim && attacker.power > 0) ? ITEM.powerMul : 1;
-      let dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * powerMul) + (hit.flatDamage || 0);
+      const dmgBoost = powerMul * (feverAtk ? FEVER.dmgMul : 1);
+      let dmg = Math.round((hit.damage || 0) * COMBAT.damageScale * tune.dmg * dmgBoost) + (hit.flatDamage || 0);
       // 呪い：受けるダメージが増加する
       if (victim.status && victim.status.curse > 0) dmg = Math.round(dmg * 1.25);
       const noLaunch = !!hit.noLaunch;
@@ -1006,6 +1029,9 @@
       victim.percent = Math.min(999, victim.percent + dmg);
       victim.hitFlash = 0.13;
       victim.lastHitBy = attacker.id;
+      // ヒートゲージ: 与えたダメージ・受けたダメージで溜まる（フィーバー中は停止）
+      if (attacker && attacker !== victim && !attacker.dead) this.addHeat(attacker, dmg * FEVER.gainDealt);
+      if (!victim.dead) this.addHeat(victim, dmg * FEVER.gainTaken);
       // 吸血：与えたダメージの一部を自分のダメージから回復する
       if (hit.lifesteal > 0 && attacker && attacker !== victim && !attacker.dead) {
         attacker.percent = Math.max(0, Math.round((attacker.percent - dmg * hit.lifesteal) * 10) / 10);
@@ -1054,6 +1080,7 @@
       const weightFactor = 100 / victim.char.stats.weight;
       let kb = ((hit.bkb + victim.percent * hit.kbg) * weightFactor) * tune.kb;
       if (powerMul > 1) kb *= 1.08;
+      if (feverAtk) kb *= FEVER.kbMul;
       if (noLaunch) kb = 0;
       else kb = Math.max(150, kb);
       let ang = hit.angle || 0;
@@ -1108,6 +1135,21 @@
         this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId });
       }
       return true;
+    }
+
+    addHeat(f, amount) {
+      if (!f || f.dead || !(amount > 0) || f.fever > 0) return;
+      f.heat = Math.min(FEVER.threshold, (f.heat || 0) + amount);
+      if (f.heat >= FEVER.threshold) this.startFever(f);
+    }
+
+    startFever(f) {
+      if (!f || f.dead || f.fever > 0) return;
+      f.heat = FEVER.threshold;
+      f.fever = FEVER.duration;
+      this.emit({
+        type: 'fever', c: f.charId, by: f.id, x: f.x, y: f.y - 46, dur: FEVER.duration
+      });
     }
 
     applyStatus(attacker, victim, status) {
@@ -1795,6 +1837,29 @@
           this.vfx.push({ type: 'lastStock', charId: ev.c, side: ev.side, t: 0, dur: 1.3 });
           this.flash = Math.max(this.flash, 0.14);
           this.shake = Math.max(this.shake, 8);
+        } else if (ev.type === 'fever') {
+          // フィーバー突入: 炎のオーラとバナーで盛り上げる
+          const ch = SS.CHAR_BY_ID[ev.c];
+          const c1 = ch ? ch.colors.main : '#ff8a4c';
+          const c2 = ch ? ch.colors.glow : '#ffe36e';
+          this.vfx.push({
+            type: 'fever', c: ev.c, x: ev.x, y: ev.y,
+            color: c1, color2: c2, t: 0, dur: 1.15
+          });
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c2, t: 0, dur: 0.5, r0: 16, r1: 150 });
+          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: c1, t: 0, dur: 0.62, r0: 10, r1: 100 });
+          this.vfx.push({ type: 'impact', x: ev.x, y: ev.y, color: c2, dir: 1, big: true, t: 0, dur: 0.4 });
+          for (let k = 0; k < 20; k++) {
+            const a = Math.random() * Math.PI * 2, sp = 140 + Math.random() * 360;
+            this.particles.push({
+              x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90,
+              life: 0.4 + Math.random() * 0.45, maxLife: 0.85, size: 3 + Math.random() * 5,
+              color: k % 3 === 0 ? '#ffffff' : (k % 2 ? c1 : c2), gravity: 320,
+              shape: k % 2 ? 'star' : 'spark', rot: Math.random() * 6, vr: (Math.random() - 0.5) * 16
+            });
+          }
+          this.flash = Math.max(this.flash, 0.14);
+          this.shake = Math.max(this.shake, 10);
         } else if (ev.type === 'itemWarn') {
           this.vfx.push({ type: 'itemWarn', x: ev.x, t: 0, dur: ITEM.warnLead, color: '#ffe36e' });
           this.vfx.push({ type: 'ring', x: ev.x, y: 532, color: '#ffe36e', t: 0, dur: 0.45, r0: 10, r1: 64 });
@@ -1910,6 +1975,7 @@
         jl: f.jumpsLeft, ru: f.recoveryUsed ? 1 : 0, au: f.airSpecialUsed ? 1 : 0,
         inv: r2(f.invuln), hf: r2(f.hitFlash), lg: r2(f.landLag),
         ha: r2(f.haste || 0), pw: r2(f.power || 0), sr: r2(f.star || 0),
+        ht: r1(f.heat || 0), fv: r2(f.fever || 0),
         cc: f.comboCount, cb: f.comboBy, cd: f.comboDamage, ct: r2(f.comboTimer),
         mcb: f.maxCombo || 0, mcd: r1(f.maxComboDamage || 0),
         rt: r2(f.respawnTimer), el: f.eliminated ? 1 : 0, ko: f.kos, fa: f.falls,
@@ -1991,6 +2057,7 @@
         f.jumpsLeft = d.jl; f.recoveryUsed = !!d.ru; f.airSpecialUsed = !!d.au;
         f.invuln = d.inv; f.hitFlash = d.hf; f.landLag = d.lg;
         f.haste = d.ha || 0; f.power = d.pw || 0; f.star = d.sr || 0;
+        f.heat = d.ht || 0; f.fever = d.fv || 0;
         f.comboCount = d.cc; f.comboBy = d.cb; f.comboDamage = d.cd; f.comboTimer = d.ct;
         f.maxCombo = d.mcb || 0; f.maxComboDamage = d.mcd || 0;
         f.respawnTimer = d.rt; f.eliminated = !!d.el; f.kos = d.ko; f.falls = d.fa || 0;
@@ -2115,4 +2182,5 @@
 
   SS.Game = Game;
   SS.NetConst = { W: W, H: H, STAGE: STAGE, BLAST: BLAST, TICK: TICK, EMPTY_INPUT: EMPTY_INPUT };
+  SS.FEVER = FEVER;
 })(typeof window !== 'undefined' ? window : globalThis);

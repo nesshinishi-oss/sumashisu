@@ -300,6 +300,15 @@
           T({ freq: 392, to: 523, dur: 0.22, type: 'square', vol: 0.07, delay: 0.08, lowpass: 2400 });
           T({ freq: 523, to: 784, dur: 0.26, type: 'triangle', vol: 0.08, delay: 0.2 });
           break;
+        case 'fever':
+          // フィーバー突入：駆け上がるファンファーレ
+          T({ freq: hz('C5'), dur: 0.14, type: 'sawtooth', vol: 0.12, lowpass: 2400 });
+          T({ freq: hz('E5'), dur: 0.14, type: 'sawtooth', vol: 0.12, lowpass: 2400, delay: 0.07 });
+          T({ freq: hz('G5'), dur: 0.16, type: 'sawtooth', vol: 0.13, lowpass: 2600, delay: 0.14 });
+          T({ freq: hz('C6'), dur: 0.34, type: 'triangle', vol: 0.16, delay: 0.21 });
+          T({ freq: hz('G6'), dur: 0.3, type: 'sine', vol: 0.08, delay: 0.25 });
+          N({ filter: 'highpass', freq: 3600, dur: 0.3, vol: 0.08, delay: 0.04 });
+          break;
         case 'itemWarn':
           T({ freq: 880, dur: 0.12, type: 'triangle', vol: 0.09 });
           T({ freq: 1175, dur: 0.14, type: 'triangle', vol: 0.07, delay: 0.16 });

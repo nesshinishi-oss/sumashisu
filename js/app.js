@@ -529,6 +529,7 @@
       case 'starBlock': A.sfx('starBlock'); break;
       case 'comboBig': A.sfx('comboBig', { n: ev.n }); break;
       case 'lastStock': A.sfx('lastStock'); break;
+      case 'fever': A.sfx('fever'); break;
       case 'itemWarn': A.sfx('itemWarn'); break;
       case 'itemSpawn': break;
       case 'itemLand': A.sfx('itemLand'); break;
@@ -1116,7 +1117,7 @@
       for (let i = 0; i < g.fighters.length; i++) {
         const f = g.fighters[i];
         if (!f || f.dead) continue;
-        if (f.stocks === 1 && f.percent >= 80) { hot = 1; break; }
+        if (f.fever > 0 || (f.stocks === 1 && f.percent >= 80)) { hot = 1; break; }
       }
     }
     A.setTension(hot);
@@ -1300,7 +1301,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222t');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222u');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

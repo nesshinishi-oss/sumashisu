@@ -64,7 +64,7 @@
     return '#ff335f';
   }
   function isOverlayVfx(v) {
-    return v.type === 'koBanner' || v.type === 'comboBig' || v.type === 'lastStock';
+    return v.type === 'koBanner' || v.type === 'comboBig' || v.type === 'lastStock' || v.type === 'fever';
   }
 
   // 状態異常バッジ定義（毎フレームの配列生成を避け、幅もキャッシュする）
@@ -398,6 +398,14 @@
             zoom = z;
             zx = lerp(W / 2, v.x, 0.45);
             zy = lerp(H / 2, v.y, 0.45);
+          }
+        } else if (v.type === 'fever') {
+          const k = clamp(v.t / v.dur, 0, 1);
+          const z = 1 + Math.sin(Math.min(1, k * 2.4) * Math.PI) * 0.02;
+          if (z > zoom + 0.0005) {
+            zoom = z;
+            zx = v.x;
+            zy = v.y;
           }
         }
       }
@@ -827,6 +835,36 @@
       ctx.restore();
     }
 
+    // フィーバー中の炎オーラ（背面）
+    drawFeverFx(ctx, f, time) {
+      if (f.dead || !(f.fever > 0)) return;
+      const h = f.char.stats.height * CHAR_SCALE;
+      const cx = f.x, cy = f.y - h * 0.5;
+      const col = f.char.colors;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const pulse = 0.85 + 0.15 * Math.sin(time * 14 + f.id);
+      const rad = 58 * pulse;
+      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rad);
+      g.addColorStop(0, 'rgba(255,235,170,0.3)');
+      g.addColorStop(0.5, 'rgba(255,120,90,0.24)');
+      g.addColorStop(1, 'rgba(255,90,120,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+      ctx.strokeStyle = hexA(col.glow || '#ffe36e', 0.5 + 0.3 * Math.sin(time * 10 + f.id));
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.ellipse(cx, cy, 42, h * 0.58, 0, time * 2.6, time * 2.6 + TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 6; i++) {
+        const ph = (time * (1.1 + (i % 3) * 0.25) + i * 0.37) % 1;
+        const px = cx + Math.sin(time * 2.8 + i * 2.1) * (18 + (i % 3) * 7);
+        const py = f.y - 4 - ph * (h * 1.05);
+        ctx.fillStyle = hexA(i % 2 ? '#ffe36e' : '#ff8a5c', (1 - ph) * 0.85);
+        ctx.beginPath(); ctx.arc(px, py, 2.2 + (1 - ph) * 2.4, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // ダッシュ・高速移動時の残像ストリーク
     drawDashTrail(ctx, f, time, col) {
       if (f.dead) return;
@@ -1190,6 +1228,8 @@
 
       // 高ダメージの危険オーラ
       this.drawDangerAura(ctx, f, time);
+      // フィーバー中の炎オーラ
+      this.drawFeverFx(ctx, f, time);
       // ダッシュ・高速移動の残像
       this.drawDashTrail(ctx, f, time, col);
 
@@ -1260,6 +1300,22 @@
       ctx.fillStyle = markerCol;
       ctx.fillText(tag, f.x, ty - 11);
       ctx.restore();
+
+      // フィーバー中の頭上ラベル
+      if (f.fever > 0) {
+        ctx.save();
+        const lv = 0.94 + 0.06 * Math.sin(time * 18);
+        ctx.translate(f.x, ty - 33);
+        ctx.scale(lv, lv);
+        ctx.font = '900 16px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(36,10,30,0.9)';
+        ctx.strokeText('FEVER!', 0, 0);
+        const fg = ctx.createLinearGradient(-30, -10, 30, 10);
+        fg.addColorStop(0, '#fff6c9'); fg.addColorStop(0.5, '#ffd166'); fg.addColorStop(1, '#ff6f91');
+        ctx.fillStyle = fg; ctx.fillText('FEVER!', 0, 0);
+        ctx.restore();
+      }
     }
 
     drawAttackFx(ctx, f, time, col, info, front) {
@@ -2371,6 +2427,80 @@
         ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(22,8,56,0.9)';
         ctx.strokeText(sub, 0, 20); ctx.fillStyle = '#ffd6e0'; ctx.fillText(sub, 0, 20);
         ctx.restore();
+      } else if (v.type === 'fever') {
+        // フィーバー突入バナー（画面中央上部）
+        const cx = W * 0.5, cy = 208;
+        const enter = clamp(k / 0.16, 0, 1);
+        const sc = 0.72 + easeOutBack(enter) * 0.42;
+        const fade = k > 0.72 ? clamp((1 - k) / 0.28, 0, 1) : 1;
+        const fc1 = v.color || '#ff8a4c';
+        const fc2 = v.color2 || '#ffe36e';
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalAlpha = fade;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.6 + 0.4 * Math.sin(Math.min(1, k * 2.0) * Math.PI);
+        const rg = ctx.createRadialGradient(0, 0, 12, 0, 0, 320);
+        rg.addColorStop(0, hexA(fc2, 0.46 * pulse));
+        rg.addColorStop(0.5, hexA(fc1, 0.2 * pulse));
+        rg.addColorStop(1, hexA(fc1, 0));
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 320, 0, TAU); ctx.fill();
+        for (let i = 0; i < 20; i++) {
+          const a = i * TAU / 20 + k * 1.1;
+          const r0 = 100 + k * 70, r1 = r0 + 96 + (i % 2) * 64;
+          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : fc2, (1 - k) * 0.52);
+          ctx.lineWidth = (i % 2 ? 3 : 5) * (1 - k * 0.5);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.5);
+          ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // 斜めの帯
+        const bandW = easeOut(enter) * 580;
+        ctx.save();
+        ctx.rotate(-0.05);
+        const bg = ctx.createLinearGradient(-bandW, 0, bandW, 0);
+        bg.addColorStop(0, 'rgba(36,10,30,0)');
+        bg.addColorStop(0.16, 'rgba(36,10,30,0.78)');
+        bg.addColorStop(0.84, 'rgba(36,10,30,0.78)');
+        bg.addColorStop(1, 'rgba(36,10,30,0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(-bandW, -54, bandW * 2, 108);
+        ctx.strokeStyle = hexA(fc2, 0.6); ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-bandW * 0.84, -54); ctx.lineTo(bandW * 0.84, -54);
+        ctx.moveTo(-bandW * 0.84, 54); ctx.lineTo(bandW * 0.84, 54);
+        ctx.stroke();
+        ctx.restore();
+        // 本体テキスト
+        ctx.save();
+        ctx.scale(sc, sc);
+        ctx.rotate(-0.05);
+        ctx.font = '900 82px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 16; ctx.strokeStyle = 'rgba(30,8,28,0.94)';
+        ctx.strokeText('FEVER!!', 0, 0);
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.strokeText('FEVER!!', 0, 0);
+        const tg = ctx.createLinearGradient(-150, -44, 150, 44);
+        tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.38, '#ffe36e'); tg.addColorStop(0.75, '#ff8a5c'); tg.addColorStop(1, '#ff5c8a');
+        ctx.fillStyle = tg; ctx.fillText('FEVER!!', 0, 0);
+        ctx.restore();
+        // サブテキスト
+        ctx.save();
+        ctx.rotate(-0.05);
+        ctx.font = '900 20px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        const ch = SS.CHAR_BY_ID && SS.CHAR_BY_ID[v.c];
+        const sub = (ch ? ch.name + '  ' : '') + 'ヒートアップ！ 攻撃力＆スピードUP';
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(30,8,28,0.9)';
+        ctx.strokeText(sub, 0, 58);
+        ctx.fillStyle = '#fff3d6'; ctx.fillText(sub, 0, 58);
+        ctx.restore();
+        ctx.restore();
       } else if (v.type === 'itemWarn') {
         // アイテム降下前の光のビーコン
         const x = v.x;
@@ -2731,6 +2861,35 @@
           ctx.restore();
         }
       }
+
+      // ヒートゲージ（命中・被弾・クラッシュで溜まり、満タンでフィーバー発動）
+      const fvCfg = SS.FEVER || { threshold: 100, duration: 6.5 };
+      const feverOn = f.fever > 0;
+      const heatRatio = feverOn
+        ? clamp(f.fever / fvCfg.duration, 0, 1)
+        : clamp((f.heat || 0) / fvCfg.threshold, 0, 1);
+      const gbW = w - 28, gbH = 4, gbX = x + 14, gbY = y + h - 9;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.13)';
+      rr(ctx, gbX, gbY, gbW, gbH, 2); ctx.fill();
+      if (heatRatio > 0.001 && !f.dead) {
+        if (feverOn) {
+          const fp = 0.72 + 0.28 * Math.sin(time * 16 + side);
+          const fg = ctx.createLinearGradient(gbX, 0, gbX + gbW, 0);
+          fg.addColorStop(0, hexA('#ffe36e', fp));
+          fg.addColorStop(0.5, hexA('#ff8a5c', fp));
+          fg.addColorStop(1, hexA('#ff5c8a', fp));
+          ctx.fillStyle = fg;
+          ctx.shadowColor = '#ffb347'; ctx.shadowBlur = 8 + 5 * fp;
+        } else {
+          const hg = ctx.createLinearGradient(gbX, 0, gbX + gbW, 0);
+          hg.addColorStop(0, '#ffd166'); hg.addColorStop(1, '#ff8a5c');
+          ctx.fillStyle = hg;
+          if (heatRatio >= 0.999) { ctx.shadowColor = '#ffe36e'; ctx.shadowBlur = 8; }
+        }
+        rr(ctx, gbX, gbY, Math.max(gbH, gbW * heatRatio), gbH, 2); ctx.fill();
+      }
+      ctx.restore();
 
       // 状態異常バッジ（複数同時でも重ならないよう下段に折り返して並べる）
       // 定義はモジュール定数を使い、毎フレームの配列生成・measureText を避ける
