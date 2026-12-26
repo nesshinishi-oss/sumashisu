@@ -28,6 +28,12 @@
     /* Lv9 */ { atkCd: 0.16, atkProb: 1.0, skip: 0.06, spProb: 0.16, projProb: 0.44, projCd: 0.76, jumpProb: 0.11, jumpCd: 0.72, di: 0.95, rec: 1.0, recDelay: 0.03, guardAtk: 1.0, react: 0.008, evade: 1.0, punish: 1.0 }
   ];
 
+  /* ---- レベル別の回避意欲 ----
+   * 低レベルCPUが相手の技を避けすぎないよう、反応回避・自動回避・後退の
+   * 抽選確率に掛ける。Lv5以上（ふつう以上）は従来どおり 1。
+   * --------------------------------------------------------- */
+  const DODGE_SKILL = [0, 0.03, 0.08, 0.16, 0.38, 1, 1, 1, 1, 1];
+
   /* ---- キャラ別の飛び道具使用傾向 ----
    * 100 が最も多用し、4 が最も控えめ。数値は相対的な重みとして使う。
    * --------------------------------------------------------- */
@@ -115,6 +121,7 @@
       }
       this.p = p;
       this.t = t;
+      this.dodgeSkill = DODGE_SKILL[this.level];
       this.lock = { j: 0, k: 0, l: 0, jump: 0 };
       this.o = this.newInput();
       this.lastDir = 0;
@@ -144,10 +151,15 @@
       this.oppWasLanding = false;
       this.oppAtkT = 0;
       this.evadeRoll = false;
+      this.retreatRoll = false;
       this.punishRoll = false;
       this.evadeApplied = false;
       this.evadeType = 0;
       this.evadeSeq = 0;
+      this.projSeenId = null;
+      this.projDodgeRoll = false;
+      this._coolActive = false;
+      this.cooldownRetreatRoll = false;
       this.chaseHit = false;
       this.punishT = 0;
       this.atkInfo = null;
@@ -414,6 +426,7 @@
       // タイマー
       for (const k in this.lock) if (this.lock[k] > 0) this.lock[k] = Math.max(0, this.lock[k] - DT);
       if (this.attackCd > 0) this.attackCd -= DT;
+      if (this.attackCd <= 0.02) { this._coolActive = false; this.cooldownRetreatRoll = false; }
       if (this.projCd > 0) this.projCd -= DT;
       if (this.jumpCd > 0) this.jumpCd -= DT;
       if (this.retreatT > 0) this.retreatT = Math.max(0, this.retreatT - DT);
@@ -448,8 +461,9 @@
       const prevOppAtk = this.oppWasAttacking;
       if (oppAtk && !prevOppAtk) {
         this.oppAtkT = 0;
-        this.evadeRoll = Math.random() < p.evade;
+        this.evadeRoll = Math.random() < p.evade * this.dodgeSkill;
         this.punishRoll = Math.random() < p.punish;
+        this.retreatRoll = this.dodgeSkill >= 1 || Math.random() < this.dodgeSkill;
         this.evadeApplied = false;
         this.atkInfo = null; this.atkInfoKey = null;
       }
@@ -583,6 +597,16 @@
       /* ================= 飛び道具をよける ================= */
       const incProj = (me.state === 'free' && this.dodgeCd <= 0) ? this.projectileThreat(game, me) : null;
       if (incProj) {
+        // 飛び道具ごとに1回だけ「気づいて回避できるか」を抽選する
+        if (this.projSeenId !== incProj.id) {
+          this.projSeenId = incProj.id;
+          this.projDodgeRoll = this.dodgeSkill >= 1 || Math.random() < this.dodgeSkill;
+        }
+      } else {
+        this.projSeenId = null;
+        this.projDodgeRoll = false;
+      }
+      if (incProj && this.projDodgeRoll) {
         const dxp = me.x - incProj.x;
         const rel = incProj.vx - me.vx;
         const tImp = dxp / rel;
@@ -885,14 +909,18 @@
 
       /* ---- 相手が攻撃中（脅威はあるが回避しなかった／できない） ---- */
       if (oppAtk && !oppEndlag) {
-        if (danger || adx < myReach.spec) {
+        if (this.retreatRoll && (danger || adx < myReach.spec)) {
           // 届く間合い：下がってやり過ごす
           if (adx < myAtkReach + 40 && roomAway > 20) this.hold(away);
           return;
         }
         // 届かない位置：間合いを保ちつつ次の反撃に備える
-        if (adx > this.oppReach.norm + 90 && canApproachSafe(28)) this.hold(dirToOpp);
-        return;
+        if (adx > this.oppReach.norm + 90 && canApproachSafe(28)) {
+          this.hold(dirToOpp);
+          return;
+        }
+        if (this.retreatRoll) return;
+        // 低レベルが回避を選ばなかったときは、そのまま通常の判断へ進む
       }
 
       /* ---- ドロップアイテムを取りに行く ---- */
@@ -910,18 +938,25 @@
 
       // 画面外への追い込み・端際で下がる余裕
       if (myCd > 0.02) {
+        // クールダウン中の離脱は1回のクールダウンにつき一度だけ抽選する
+        if (!this._coolActive) {
+          this._coolActive = true;
+          this.cooldownRetreatRoll = this.dodgeSkill >= 1 || Math.random() < this.dodgeSkill;
+        }
         // クールダウン中は相手の間合いから離れて間合いを整える
         if (adx < safeDist) {
-          if (roomAway >= 110 && this.retreatT <= 0) {
-            this.retreatT = 0.12;
-            this.hold(away);
-            return;
+          if (this.cooldownRetreatRoll) {
+            if (roomAway >= 110 && this.retreatT <= 0) {
+              this.retreatT = 0.12;
+              this.hold(away);
+              return;
+            }
+            if (roomAway < 110 && adx < myAtkReach + 30 && this.jumpCd <= 0 && myCd > 0.1) {
+              // 角に追い込まれたら相手を飛び越える
+              if (this.startEvadeJump(dirToOpp, 0.10, 0.22)) { this.jumpCd = 0.45; return; }
+            }
+            if (roomAway > 16) this.hold(away);
           }
-          if (roomAway < 110 && adx < myAtkReach + 30 && this.jumpCd <= 0 && myCd > 0.1) {
-            // 角に追い込まれたら相手を飛び越える
-            if (this.startEvadeJump(dirToOpp, 0.10, 0.22)) { this.jumpCd = 0.45; return; }
-          }
-          if (roomAway > 16) this.hold(away);
           return;
         }
         // 遠ければ次の攻撃に備えて間合いまで詰める
@@ -1053,6 +1088,7 @@
   }
 
   AI.PARAMS = PARAMS;
+  AI.DODGE_SKILL = DODGE_SKILL;
   AI.PROJ_USE_WEIGHTS = PROJ_USE_WEIGHTS;
   AI.reachOf = reachOf;
   SS.AI = AI;
