@@ -75,6 +75,8 @@
     landLagMul: 0.68      // 着地硬直の倍率
   };
   const TICK = 1 / 60;
+  // パーティクルの総数上限（長時間の乱戦でも更新・描画負荷が膨らまないようにする）
+  const MAX_PARTICLES = 220;
   const EMPTY_INPUT = {
     left: false, right: false, jump: false, jumpP: false,
     j: false, jP: false, k: false, kP: false, l: false, lP: false, dir: 0, down: false
@@ -1892,6 +1894,10 @@
         p.x += p.vx * dt; p.y += p.vy * dt;
         p.rot += (p.vr || 0) * dt;
         if (p.shape === 'spark') { p.vx *= (1 - 2.2 * dt); p.vy *= (1 - 2.2 * dt); }
+      }
+      // 上限を超えた分は古いものから間引く
+      if (this.particles.length > MAX_PARTICLES) {
+        this.particles.splice(0, this.particles.length - MAX_PARTICLES);
       }
     }
 

@@ -651,7 +651,10 @@
     if (show === state.paused) return;
     state.paused = show;
     state.input.enabled = !show;
-    if (show) state.input.clear();
+    if (show) {
+      state._pausePrevFocus = doc.activeElement && doc.activeElement.focus ? doc.activeElement : null;
+      state.input.clear();
+    }
     const po = $('pause-overlay');
     if (po) po.classList.toggle('hidden', !show);
     const note = $('pause-note');
@@ -664,6 +667,18 @@
       const idx = (state.mode === 'online' && state.game.fighters[state.pov]) ? state.pov : 0;
       const f = state.game.fighters[idx];
       if (f) SS.UI.renderPauseMoves(f.charId);
+    }
+    if (show) {
+      const resume = $('btn-resume');
+      if (resume && resume.focus) {
+        try { resume.focus({ preventScroll: true }); } catch (e) { try { resume.focus(); } catch (e2) {} }
+      }
+    } else {
+      const prev = state._pausePrevFocus;
+      state._pausePrevFocus = null;
+      if (prev && prev.focus && doc.contains && doc.contains(prev)) {
+        try { prev.focus({ preventScroll: true }); } catch (e) { try { prev.focus(); } catch (e2) {} }
+      }
     }
     SS.Audio.sfx('click');
     acc = 0;
@@ -911,14 +926,7 @@
         lastRaf = 0; lastFrameAt = 0;
       }
     });
-    root.addEventListener('resize', function () {
-      if (state.renderer) state.renderer.resize();
-      resizeBackdrop();
-      if (state.screen === 'select') {
-        const prev = $('select-preview');
-        if (prev) SS.UI.drawSelectPreview(prev, state.charAuto ? null : state.selectedChar);
-      }
-    });
+    root.addEventListener('resize', function () { scheduleLayoutResize(); });
     root.addEventListener('orientationchange', function () {
       setTimeout(function () {
         if (state.renderer) state.renderer.resize();
@@ -929,7 +937,7 @@
     if (root.ResizeObserver && $('screen-battle')) {
       try {
         const ro = new ResizeObserver(function () {
-          if ((state.screen === 'battle' || state.screen === 'result') && state.renderer) state.renderer.resize();
+          if (state.screen === 'battle' || state.screen === 'result') scheduleLayoutResize();
         });
         ro.observe($('screen-battle'));
       } catch (e) {}
@@ -1029,6 +1037,23 @@
    *  背景・ヒーロー描画
    * ========================================================= */
   let bgInfo = { w: 0, h: 0, dpr: 1 };
+  let layoutResizeScheduled = false;
+  function applyLayoutResize() {
+    layoutResizeScheduled = false;
+    if (state.renderer) state.renderer.resize();
+    resizeBackdrop();
+    if (state.screen === 'select') {
+      const prev = $('select-preview');
+      if (prev) SS.UI.drawSelectPreview(prev, state.charAuto ? null : state.selectedChar);
+    }
+  }
+  // リサイズイベントは連続で発火するため、1 フレームに 1 回へまとめる
+  function scheduleLayoutResize() {
+    if (layoutResizeScheduled) return;
+    layoutResizeScheduled = true;
+    if (root.requestAnimationFrame) root.requestAnimationFrame(applyLayoutResize);
+    else setTimeout(applyLayoutResize, 16);
+  }
   function resizeBackdrop() {
     const c = $('backdrop');
     if (!c) return;
@@ -1036,9 +1061,10 @@
     const w = root.innerWidth || 1280, h = root.innerHeight || 720;
     const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
     // 同サイズでの再代入は内容を消すだけなので避ける
-    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-    bgInfo = { w: w, h: h, dpr: dpr };
-    backdropDirty = true;
+    const sizeChanged = c.width !== pw || c.height !== ph;
+    if (sizeChanged) { c.width = pw; c.height = ph; }
+    bgInfo.w = w; bgInfo.h = h; bgInfo.dpr = dpr;
+    if (sizeChanged) backdropDirty = true;
   }
   function drawBackdrop(t) {
     const c = $('backdrop');
@@ -1223,6 +1249,20 @@
    * ========================================================= */
   function onGlobalKey(e) {
     const t = e.target;
+    if (state.screen === 'battle' && state.paused && e.key === 'Tab') {
+      // ポーズダイアログ内にフォーカスを閉じ込める
+      const po = $('pause-overlay');
+      if (po) {
+        const items = po.querySelectorAll('button:not([disabled]):not(.hidden), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        if (items.length) {
+          const first = items[0], last = items[items.length - 1];
+          const active = doc.activeElement;
+          if (!po.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
+          if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); return; }
+          if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); return; }
+        }
+      }
+    }
     const tag = t && t.tagName ? t.tagName.toUpperCase() : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
     if (e.code === 'KeyM' && !e.repeat) { toggleSound(); return; }
@@ -1260,7 +1300,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222r');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222s');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

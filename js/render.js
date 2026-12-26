@@ -67,6 +67,83 @@
     return v.type === 'koBanner' || v.type === 'comboBig' || v.type === 'lastStock';
   }
 
+  // 状態異常バッジ定義（毎フレームの配列生成を避け、幅もキャッシュする）
+  const STATUS_DEFS = [
+    ['freeze', '氷結', '#9fe8ff'], ['root', '拘束', '#8fe08f'],
+    ['shock', '感電', '#ffe36e'], ['burn', '燃焼', '#ff9a5c'],
+    ['poison', '毒', '#c79bff'], ['bleed', '出血', '#ff5f7f'],
+    ['curse', '呪い', '#c98bff'], ['confuse', '混乱', '#ffb3dd'],
+    ['silence', '封印', '#8fe3ff'], ['slow', '鈍足', '#8fc6ff'],
+    ['mark', 'マーク', '#ff9a9c']
+  ];
+  const STATUS_KEYS = STATUS_DEFS.map(function (d) { return d[0]; });
+  const BUFF_DEFS = [
+    ['star', '★', 'むてき', '#ffe36e', 4.5],
+    ['power', '✦', 'パワー', '#ff8fab', 8.0],
+    ['haste', '↯', 'スピード', '#6fe3ff', 8.0]
+  ];
+  const STATUS_LABEL_W = {};
+  function statusBadgeWidth(ctx, label) {
+    let w = STATUS_LABEL_W[label];
+    if (w == null) {
+      w = Math.max(48, Math.ceil(ctx.measureText(label).width) + 18);
+      STATUS_LABEL_W[label] = w;
+    }
+    return w;
+  }
+  function hasAnyStatus(st) {
+    if (!st) return false;
+    for (let i = 0; i < STATUS_KEYS.length; i++) {
+      if (st[STATUS_KEYS[i]] > 0) return true;
+    }
+    return false;
+  }
+
+  // バトル照明のビーム形状（毎フレームのグラデーション生成を避け、スプライト化する）
+  const BEAM_SPECS = [
+    { kind: 'side', xFrac: 0.16, base: 0.34, swing: 0.07, sp: 0.42, ph: 0, alphaSp: 1.4, alphaPh: 0, col: '#7ff0ff' },
+    { kind: 'side', xFrac: 0.84, base: Math.PI - 0.34, swing: -0.07, sp: 0.36, ph: 1.3, alphaSp: 1.4, alphaPh: 2.1, col: '#ff8fc4' },
+    { kind: 'cross', xFrac: 0.5, base: 0.2, swing: 0.09, sp: 0.5, ph: 2.0, alphaSp: 1.1, alphaPh: 0, col: '#ffe36e' },
+    { kind: 'cross', xFrac: 0.5, base: Math.PI - 0.2, swing: -0.09, sp: 0.44, ph: 0, alphaSp: 1.1, alphaPh: 1.7, col: '#b6a6ff' }
+  ];
+  const BEAM_SHAPES = {
+    side: { w: 340, h: 660, topW: 14, botW: 170, scale: 0.5, gain: 2.2, stops: [[0, 1], [0.55, 1 / 2.2], [1, 0]] },
+    cross: { w: 240, h: 620, topW: 10, botW: 120, scale: 0.5, gain: 1.6, stops: [[0, 1], [0.6, 0.6 / 1.6], [1, 0]] }
+  };
+  const BEAM_CACHE = {};
+  function beamSprite(shapeKey, color) {
+    const key = shapeKey + '|' + color;
+    let cv = BEAM_CACHE[key];
+    if (cv) return cv;
+    const sh = BEAM_SHAPES[shapeKey];
+    if (!sh || typeof document === 'undefined') return null;
+    try {
+      cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(sh.w * sh.scale));
+      cv.height = Math.max(1, Math.round(sh.h * sh.scale));
+      const g = cv.getContext('2d');
+      if (!g) return null;
+      g.scale(sh.scale, sh.scale);
+      const grad = g.createLinearGradient(0, 0, 0, sh.h);
+      for (let i = 0; i < sh.stops.length; i++) {
+        const s = sh.stops[i];
+        grad.addColorStop(s[0], hexA(color, s[1]));
+      }
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(-sh.topW / 2, 0);
+      g.lineTo(sh.topW / 2, 0);
+      g.lineTo(sh.botW / 2, sh.h);
+      g.lineTo(-sh.botW / 2, sh.h);
+      g.closePath();
+      g.fill();
+      BEAM_CACHE[key] = cv;
+      return cv;
+    } catch (e) {
+      return null;
+    }
+  }
+
   class Renderer {
     constructor(canvas) {
       this.canvas = canvas;
@@ -85,6 +162,20 @@
       this._lastGame = null;
       this._lastTime = 0;
       this._lastOpts = null;
+      // OS の「視差効果を減らす」設定ではカメラ揺れ・ズーム・フラッシュを抑える
+      this.reducedMotion = false;
+      try {
+        const mq = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)');
+        if (mq) {
+          this._motionQuery = mq;
+          this._motionPolls = 0;
+          this.reducedMotion = !!mq.matches;
+          const self = this;
+          const onChange = function (e) { self.reducedMotion = !!(e && e.matches); };
+          if (mq.addEventListener) mq.addEventListener('change', onChange);
+          else if (mq.addListener) mq.addListener(onChange);
+        }
+      } catch (e) {}
       const self = this;
       if (canvas.addEventListener) {
         canvas.addEventListener('contextlost', function (e) {
@@ -148,65 +239,94 @@
     }
 
     // 描画補間：前ティックと現ティックの間を alpha で補間して描く
+    // 毎フレームの配列・オブジェクト生成を避けるため、作業領域を再利用する
     applyInterp(game, alpha) {
-      const saved = { fighters: [], projectiles: [], items: [], particles: [], vfx: [] };
-      if (!(alpha > 0.001) || !game) return saved;
+      if (!(alpha > 0.001) || !game) return null;
+      const saved = this._interp || (this._interp = {
+        fighters: [], projectiles: [], items: [], particles: [], vfx: [], counts: [0, 0, 0, 0, 0]
+      });
+      const counts = saved.counts;
       const a = clamp(alpha, 0, 1);
       const mix = (cur, prev, jump) => (prev == null || Math.abs(cur - prev) > jump) ? cur : prev + (cur - prev) * a;
       const fs = game.fighters || [];
+      let n = 0;
       for (let i = 0; i < fs.length; i++) {
         const f = fs[i];
         if (f._px == null) continue;
-        saved.fighters.push({ o: f, x: f.x, y: f.y });
+        let e = saved.fighters[n];
+        if (!e) { e = { o: null, x: 0, y: 0, t: 0 }; saved.fighters[n] = e; }
+        e.o = f; e.x = f.x; e.y = f.y; n++;
         f.x = mix(f.x, f._px, 180);
         f.y = mix(f.y, f._py, 180);
       }
+      counts[0] = n;
       const ps = game.projectiles || [];
+      n = 0;
       for (let i = 0; i < ps.length; i++) {
         const p = ps[i];
         if (p._px == null) continue;
-        saved.projectiles.push({ o: p, x: p.x, y: p.y });
+        let e = saved.projectiles[n];
+        if (!e) { e = { o: null, x: 0, y: 0, t: 0 }; saved.projectiles[n] = e; }
+        e.o = p; e.x = p.x; e.y = p.y; n++;
         p.x = mix(p.x, p._px, 260);
         p.y = mix(p.y, p._py, 260);
       }
+      counts[1] = n;
       const its = game.items || [];
+      n = 0;
       for (let i = 0; i < its.length; i++) {
         const it = its[i];
         if (it._px == null) continue;
-        saved.items.push({ o: it, x: it.x, y: it.y });
+        let e = saved.items[n];
+        if (!e) { e = { o: null, x: 0, y: 0, t: 0 }; saved.items[n] = e; }
+        e.o = it; e.x = it.x; e.y = it.y; n++;
         it.x = mix(it.x, it._px, 140);
         it.y = mix(it.y, it._py, 140);
       }
+      counts[2] = n;
       const pts = game.particles || [];
+      n = 0;
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
         if (p._px == null) continue;
-        saved.particles.push({ o: p, x: p.x, y: p.y });
+        let e = saved.particles[n];
+        if (!e) { e = { o: null, x: 0, y: 0, t: 0 }; saved.particles[n] = e; }
+        e.o = p; e.x = p.x; e.y = p.y; n++;
         p.x = p._px + (p.x - p._px) * a;
         p.y = p._py + (p.y - p._py) * a;
       }
+      counts[3] = n;
       // エフェクトは時刻をわずかに進めて 60Hz のカクつきを抑える
       const vfx = game.vfx || [];
+      n = 0;
       for (let i = 0; i < vfx.length; i++) {
         const v = vfx[i];
-        saved.vfx.push({ o: v, t: v.t });
+        let e = saved.vfx[n];
+        if (!e) { e = { o: null, x: 0, y: 0, t: 0 }; saved.vfx[n] = e; }
+        e.o = v; e.t = v.t; n++;
         v.t = Math.min(v.dur, v.t + a * TICK);
       }
+      counts[4] = n;
       return saved;
     }
 
     restoreInterp(saved) {
       if (!saved) return;
-      for (let i = 0; i < saved.fighters.length; i++) { const s = saved.fighters[i]; s.o.x = s.x; s.o.y = s.y; }
-      for (let i = 0; i < saved.projectiles.length; i++) { const s = saved.projectiles[i]; s.o.x = s.x; s.o.y = s.y; }
-      for (let i = 0; i < saved.items.length; i++) { const s = saved.items[i]; s.o.x = s.x; s.o.y = s.y; }
-      for (let i = 0; i < saved.particles.length; i++) { const s = saved.particles[i]; s.o.x = s.x; s.o.y = s.y; }
-      for (let i = 0; i < saved.vfx.length; i++) { const s = saved.vfx[i]; s.o.t = s.t; }
+      const c = saved.counts;
+      for (let i = 0; i < c[0]; i++) { const s = saved.fighters[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < c[1]; i++) { const s = saved.projectiles[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < c[2]; i++) { const s = saved.items[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < c[3]; i++) { const s = saved.particles[i]; s.o.x = s.x; s.o.y = s.y; }
+      for (let i = 0; i < c[4]; i++) { const s = saved.vfx[i]; s.o.t = s.t; }
     }
 
     render(game, time, opts) {
       opts = opts || {};
       if (!game || !this.ctx) return;
+      // 環境設定の変化（change イベントが届かない環境も含む）を定期確認する
+      if (this._motionQuery && ((++this._motionPolls) & 31) === 0) {
+        this.reducedMotion = !!this._motionQuery.matches;
+      }
       const interp = this.applyInterp(game, opts.alpha || 0);
       try {
         this.renderFrame(game, time, opts);
@@ -239,13 +359,13 @@
       ctx.lineDashOffset = 0;
       ctx.clearRect(0, 0, W, H);
 
-      const shake = game.shake || 0;
+      const shake = this.reducedMotion ? 0 : (game.shake || 0);
       const shx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
       const shy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
 
       // KO・大コンボ演出中はごくわずかにカメラを寄せて瞬間を強調する
       let zoom = 1, zx = W / 2, zy = H / 2;
-      for (let i = 0; i < game.vfx.length; i++) {
+      if (!this.reducedMotion) for (let i = 0; i < game.vfx.length; i++) {
         const v = game.vfx[i];
         if (v.type === 'ko') {
           const k = clamp(v.t / v.dur, 0, 1);
@@ -316,8 +436,22 @@
       }
 
       // ファイター（奥にいる順）
-      const order = game.fighters.slice().sort((a, b) => a.y - b.y);
-      for (let i = 0; i < order.length; i++) this.drawFighter(ctx, order[i], game, time, opts);
+      // 2人対戦では並べ替えの配列生成を避け、その場で前後を比較する
+      const fighters = game.fighters;
+      if (fighters.length === 2) {
+        if (fighters[0].y <= fighters[1].y) {
+          this.drawFighter(ctx, fighters[0], game, time, opts);
+          this.drawFighter(ctx, fighters[1], game, time, opts);
+        } else {
+          this.drawFighter(ctx, fighters[1], game, time, opts);
+          this.drawFighter(ctx, fighters[0], game, time, opts);
+        }
+      } else if (fighters.length > 2) {
+        const order = fighters.slice().sort((a, b) => a.y - b.y);
+        for (let i = 0; i < order.length; i++) this.drawFighter(ctx, order[i], game, time, opts);
+      } else if (fighters.length === 1) {
+        this.drawFighter(ctx, fighters[0], game, time, opts);
+      }
 
       // 手前の飛び道具
       for (let i = 0; i < game.projectiles.length; i++) {
@@ -371,9 +505,10 @@
         if (isOverlayVfx(game.vfx[i])) this.drawVfx(ctx, game.vfx[i]);
       }
 
-      // フラッシュ
+      // フラッシュ（視差効果を減らす設定では控えめにする）
       if (game.flash > 0) {
-        ctx.fillStyle = 'rgba(255,250,240,' + Math.min(0.55, game.flash * 0.75).toFixed(3) + ')';
+        const flashA = Math.min(0.55, game.flash * 0.75) * (this.reducedMotion ? 0.25 : 1);
+        ctx.fillStyle = 'rgba(255,250,240,' + flashA.toFixed(3) + ')';
         ctx.fillRect(0, 0, W, H);
       }
 
@@ -453,48 +588,23 @@
       const energy = lastStock ? 1 : danger;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      // 上部から差し込む2本のスポットライト
-      const beams = [
-        { x: W * 0.16, ang: 0.34 + Math.sin(time * 0.42) * 0.07, col: '#7ff0ff' },
-        { x: W * 0.84, ang: Math.PI - 0.34 - Math.sin(time * 0.36 + 1.3) * 0.07, col: '#ff8fc4' }
-      ];
-      for (let i = 0; i < beams.length; i++) {
-        const b = beams[i];
-        const alpha = 0.045 + energy * 0.025 + 0.02 * Math.sin(time * 1.4 + i * 2.1);
+      // 上部から差し込むスポットライトと中央で交差するビーム
+      // 形状とグラデーションはキャッシュ済みスプライトを使い、globalAlpha で明るさを変える
+      for (let i = 0; i < BEAM_SPECS.length; i++) {
+        const b = BEAM_SPECS[i];
+        const sh = BEAM_SHAPES[b.kind];
+        if (!sh) continue;
+        const img = beamSprite(b.kind, b.col);
+        if (!img) continue;
+        const sideBeam = b.kind === 'side';
+        const alpha = (sideBeam ? 0.045 : 0.02) + energy * 0.025 +
+          (sideBeam ? 0.02 : 0.012) * Math.sin(time * b.alphaSp + b.alphaPh);
+        const ang = b.base + Math.sin(time * b.sp + b.ph) * b.swing;
         ctx.save();
-        ctx.translate(b.x, -20);
-        ctx.rotate(b.ang - Math.PI / 2);
-        const g = ctx.createLinearGradient(0, 0, 0, 660);
-        g.addColorStop(0, hexA(b.col, Math.max(0, alpha * 2.2)));
-        g.addColorStop(0.55, hexA(b.col, Math.max(0, alpha)));
-        g.addColorStop(1, hexA(b.col, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(-14, 0); ctx.lineTo(14, 0);
-        ctx.lineTo(170, 660); ctx.lineTo(-170, 660);
-        ctx.closePath(); ctx.fill();
-        ctx.restore();
-      }
-      // 中央から交差する淡いビーム（終盤はさらに華やかに）
-      const cross = [
-        { x: W * 0.5, ang: 0.2 + Math.sin(time * 0.5 + 2.0) * 0.09, col: '#ffe36e' },
-        { x: W * 0.5, ang: Math.PI - 0.2 - Math.sin(time * 0.44) * 0.09, col: '#b6a6ff' }
-      ];
-      for (let i = 0; i < cross.length; i++) {
-        const b = cross[i];
-        const alpha = 0.02 + energy * 0.025 + 0.012 * Math.sin(time * 1.1 + i * 1.7);
-        ctx.save();
-        ctx.translate(b.x, -20);
-        ctx.rotate(b.ang - Math.PI / 2);
-        const g = ctx.createLinearGradient(0, 0, 0, 620);
-        g.addColorStop(0, hexA(b.col, Math.max(0, alpha * 1.6)));
-        g.addColorStop(0.6, hexA(b.col, Math.max(0, alpha * 0.6)));
-        g.addColorStop(1, hexA(b.col, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(-10, 0); ctx.lineTo(10, 0);
-        ctx.lineTo(120, 620); ctx.lineTo(-120, 620);
-        ctx.closePath(); ctx.fill();
+        ctx.translate(W * b.xFrac, -20);
+        ctx.rotate(ang - Math.PI / 2);
+        ctx.globalAlpha = Math.max(0, alpha * sh.gain);
+        ctx.drawImage(img, -sh.w / 2, 0, sh.w, sh.h);
         ctx.restore();
       }
       // ふわふわ漂う光の玉
@@ -2623,80 +2733,70 @@
       }
 
       // 状態異常バッジ（複数同時でも重ならないよう下段に折り返して並べる）
-      const ST_DEFS = [
-        ['freeze', '氷結', '#9fe8ff'], ['root', '拘束', '#8fe08f'],
-        ['shock', '感電', '#ffe36e'], ['burn', '燃焼', '#ff9a5c'],
-        ['poison', '毒', '#c79bff'], ['bleed', '出血', '#ff5f7f'],
-        ['curse', '呪い', '#c98bff'], ['confuse', '混乱', '#ffb3dd'],
-        ['silence', '封印', '#8fe3ff'], ['slow', '鈍足', '#8fc6ff'],
-        ['mark', 'マーク', '#ff9a9c']
-      ];
+      // 定義はモジュール定数を使い、毎フレームの配列生成・measureText を避ける
       const st = f.status;
       let statusRows = 0;
-      if (st && !f.dead) {
-        const active = ST_DEFS.filter(function (d) { return st[d[0]] > 0; });
-        if (active.length) {
-          ctx.save();
-          ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const rowH = 21, gap = 5, maxW = w - 16;
-          const ordered = side === 0 ? active : active.slice().reverse();
-          let row = 0, used = 0;
-          let rowTop = y + h + 6;
-          let px = side === 0 ? x + 8 : x + w - 8;
-          for (let i = 0; i < ordered.length; i++) {
-            const def = ordered[i];
-            const bw = Math.max(48, Math.ceil(ctx.measureText(def[1]).width) + 18);
-            if (used > 0 && used + bw > maxW) {
-              row++;
-              used = 0;
-              rowTop += rowH + 4;
-              px = side === 0 ? x + 8 : x + w - 8;
-            }
-            const bx = side === 0 ? px : px - bw;
-            ctx.fillStyle = 'rgba(16,10,44,0.86)';
-            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
-            ctx.fillStyle = hexA(def[2], 0.16);
-            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
-            ctx.strokeStyle = def[2]; ctx.lineWidth = 1.2;
-            rr(ctx, bx, rowTop, bw, rowH, 10); ctx.stroke();
-            ctx.fillStyle = def[2];
-            ctx.fillText(def[1], bx + bw / 2, rowTop + rowH / 2 + 0.5);
-            used += bw + gap;
-            px += side === 0 ? bw + gap : -(bw + gap);
+      if (st && !f.dead && hasAnyStatus(st)) {
+        ctx.save();
+        ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const rowH = 21, gap = 5, maxW = w - 16;
+        let row = 0, used = 0;
+        let rowTop = y + h + 6;
+        let px = side === 0 ? x + 8 : x + w - 8;
+        const defCount = STATUS_DEFS.length;
+        for (let k = 0; k < defCount; k++) {
+          const def = STATUS_DEFS[side === 0 ? k : defCount - 1 - k];
+          if (!(st[def[0]] > 0)) continue;
+          const bw = statusBadgeWidth(ctx, def[1]);
+          if (used > 0 && used + bw > maxW) {
+            row++;
+            used = 0;
+            rowTop += rowH + 4;
+            px = side === 0 ? x + 8 : x + w - 8;
           }
-          statusRows = row + 1;
-          ctx.restore();
+          const bx = side === 0 ? px : px - bw;
+          ctx.fillStyle = 'rgba(16,10,44,0.86)';
+          rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
+          ctx.fillStyle = hexA(def[2], 0.16);
+          rr(ctx, bx, rowTop, bw, rowH, 10); ctx.fill();
+          ctx.strokeStyle = def[2]; ctx.lineWidth = 1.2;
+          rr(ctx, bx, rowTop, bw, rowH, 10); ctx.stroke();
+          ctx.fillStyle = def[2];
+          ctx.fillText(def[1], bx + bw / 2, rowTop + rowH / 2 + 0.5);
+          used += bw + gap;
+          px += side === 0 ? bw + gap : -(bw + gap);
         }
+        statusRows = row + 1;
+        ctx.restore();
       }
       const hudShift = statusRows * (21 + 4);
 
       // アイテム効果の残り時間バッジ（状態異常バッジの下に並べる）
-      if (!f.dead && (f.star > 0 || f.power > 0 || f.haste > 0)) {
-        const buffs = [];
-        if (f.star > 0) buffs.push(['★', 'むてき', '#ffe36e', f.star, 4.5]);
-        if (f.power > 0) buffs.push(['✦', 'パワー', '#ff8fab', f.power, 8.0]);
-        if (f.haste > 0) buffs.push(['↯', 'スピード', '#6fe3ff', f.haste, 8.0]);
+      const hasBuff = !f.dead && (f.star > 0 || f.power > 0 || f.haste > 0);
+      if (hasBuff) {
         ctx.save();
+        ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         let bx = side === 0 ? x + w - 10 : x + 10;
         const by = y + h + 18 + hudShift;
-        for (let bi = 0; bi < buffs.length; bi++) {
-          const b = buffs[bi];
-          const label = b[0] + ' ' + b[1] + ' ' + Math.ceil(b[3]) + 's';
-          ctx.font = '800 12px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        for (let bi = 0; bi < BUFF_DEFS.length; bi++) {
+          const b = BUFF_DEFS[bi];
+          const rem = f[b[0]] || 0;
+          if (!(rem > 0)) continue;
+          const label = b[1] + ' ' + b[2] + ' ' + Math.ceil(rem) + 's';
           const twd = ctx.measureText(label).width + 18;
           const rx = side === 0 ? bx - twd : bx;
           ctx.fillStyle = 'rgba(16,10,44,0.8)';
           rr(ctx, rx, by - 11, twd, 22, 11); ctx.fill();
-          ctx.strokeStyle = b[2]; ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.strokeStyle = b[3]; ctx.lineWidth = 1.4; ctx.stroke();
           // 残り時間のゲージ
-          const ratio = clamp(b[3] / b[4], 0, 1);
-          ctx.fillStyle = hexA(b[2], 0.28);
+          const ratio = clamp(rem / b[4], 0, 1);
+          ctx.fillStyle = hexA(b[3], 0.28);
           rr(ctx, rx + 3, by - 1, (twd - 6) * ratio, 3, 1.5); ctx.fill();
-          ctx.fillStyle = b[2];
-          ctx.textAlign = 'center';
+          ctx.fillStyle = b[3];
           ctx.fillText(label, rx + twd / 2, by - 1);
           if (side === 0) bx -= twd + 6; else bx += twd + 6;
         }
