@@ -27,6 +27,98 @@
   }
   function semiMul(semi) { return Math.pow(2, semi / 12); }
 
+  // キャラクター属性（theme）ごとの効果音パレット
+  // semi: 基準ピッチの移調（半音） / bright: ノイズ帯域の倍率 / accent: 属性らしい装飾音の種類
+  const THEME_SFX = {
+    fire:     { semi: -2, bright: 0.78, accent: 'ember' },
+    wind:     { semi: 3,  bright: 1.35, accent: 'whoosh' },
+    star:     { semi: 5,  bright: 1.3,  accent: 'chime' },
+    rock:     { semi: -5, bright: 0.65, accent: 'thud' },
+    ice:      { semi: 4,  bright: 1.45, accent: 'chime' },
+    thunder:  { semi: 0,  bright: 1.5,  accent: 'zap' },
+    water:    { semi: -1, bright: 0.95, accent: 'splash' },
+    sound:    { semi: 2,  bright: 1.15, accent: 'beat' },
+    light:    { semi: 6,  bright: 1.4,  accent: 'chime' },
+    shadow:   { semi: -6, bright: 0.6,  accent: 'thud' },
+    flower:   { semi: 3,  bright: 1.2,  accent: 'chime' },
+    moon:     { semi: 4,  bright: 1.05, accent: 'beat' },
+    chi:      { semi: 1,  bright: 1.1,  accent: 'whoosh' },
+    dance:    { semi: 2,  bright: 1.2,  accent: 'beat' },
+    time:     { semi: 0,  bright: 1.0,  accent: 'beat' },
+    gravity:  { semi: -7, bright: 0.7,  accent: 'thud' },
+    steel:    { semi: 1,  bright: 1.25, accent: 'slash' },
+    poison:   { semi: -3, bright: 0.85, accent: 'splash' },
+    rain:     { semi: 2,  bright: 1.15, accent: 'splash' },
+    puppet:   { semi: 1,  bright: 1.0,  accent: 'beat' },
+    honey:    { semi: -2, bright: 0.8,  accent: 'squish' },
+    bone:     { semi: -4, bright: 0.9,  accent: 'thud' },
+    smoke:    { semi: -3, bright: 0.7,  accent: 'whoosh' },
+    hades:    { semi: -6, bright: 0.72, accent: 'ember' },
+    blood:    { semi: -4, bright: 1.0,  accent: 'slash' },
+    magic:    { semi: 4,  bright: 1.3,  accent: 'chime' },
+    ink:      { semi: -2, bright: 0.75, accent: 'splash' },
+    prism:    { semi: 5,  bright: 1.4,  accent: 'chime' },
+    firework: { semi: 3,  bright: 1.35, accent: 'zap' },
+    bubble:   { semi: 4,  bright: 1.2,  accent: 'squish' },
+    sand:     { semi: -2, bright: 0.85, accent: 'whoosh' },
+    talisman: { semi: 2,  bright: 1.1,  accent: 'beat' },
+    gem:      { semi: 6,  bright: 1.45, accent: 'chime' },
+    ancient:  { semi: -5, bright: 0.8,  accent: 'thud' },
+    alchemy:  { semi: 1,  bright: 1.15, accent: 'splash' },
+    sweets:   { semi: 4,  bright: 1.25, accent: 'squish' },
+    sky:      { semi: 3,  bright: 1.3,  accent: 'whoosh' },
+    spin:     { semi: 2,  bright: 1.05, accent: 'whoosh' },
+    gun:      { semi: -1, bright: 1.35, accent: 'zap' },
+    slime:    { semi: -1, bright: 0.9,  accent: 'squish' }
+  };
+  const DEFAULT_THEME_SFX = { semi: 0, bright: 1, accent: 'none' };
+  function themeSfx(opt) {
+    let theme = opt && opt.theme;
+    if (!theme && opt && opt.c && SS.CHAR_BY_ID && SS.CHAR_BY_ID[opt.c]) theme = SS.CHAR_BY_ID[opt.c].theme;
+    return (theme && THEME_SFX[theme]) || DEFAULT_THEME_SFX;
+  }
+  // 属性らしい装飾音（base は技ごとに移調済みの基準周波数）
+  function accentSfx(T, N, sf, base, v) {
+    if (!sf || sf.accent === 'none') return;
+    const br = sf.bright || 1;
+    switch (sf.accent) {
+      case 'ember':
+        N({ filter: 'bandpass', freq: 700 * br, toFreq: 1900 * br, dur: 0.16, vol: 0.09 * v, q: 1.1, delay: 0.01 });
+        T({ freq: base * 0.36, to: base * 0.58, dur: 0.14, type: 'sawtooth', vol: 0.06 * v, lowpass: 1200, delay: 0.01 });
+        break;
+      case 'chime':
+        T({ freq: base * 2.4, dur: 0.2, type: 'sine', vol: 0.07 * v, delay: 0.02 });
+        T({ freq: base * 3.2, dur: 0.16, type: 'triangle', vol: 0.04 * v, delay: 0.045 });
+        break;
+      case 'zap':
+        T({ freq: base * 3.1, to: base * 1.4, dur: 0.08, type: 'square', vol: 0.055 * v, lowpass: 4200, delay: 0.005 });
+        N({ filter: 'highpass', freq: 3600 * br, dur: 0.08, vol: 0.07 * v, delay: 0.005 });
+        break;
+      case 'whoosh':
+        N({ filter: 'bandpass', freq: 900 * br, toFreq: 2600 * br, dur: 0.16, vol: 0.09 * v, q: 1.4, delay: 0.01 });
+        break;
+      case 'thud':
+        T({ freq: base * 0.22, to: base * 0.11, dur: 0.17, type: 'sine', vol: 0.11 * v, delay: 0.008 });
+        N({ filter: 'lowpass', freq: 520 * br, toFreq: 140, dur: 0.14, vol: 0.09 * v, delay: 0.008 });
+        break;
+      case 'splash':
+        N({ filter: 'bandpass', freq: 1500 * br, toFreq: 420, dur: 0.15, vol: 0.075 * v, q: 1.2, delay: 0.012 });
+        T({ freq: base, to: base * 0.45, dur: 0.13, type: 'sine', vol: 0.06 * v, delay: 0.012 });
+        break;
+      case 'beat':
+        T({ freq: base * 2, dur: 0.1, type: 'triangle', vol: 0.065 * v, delay: 0.015 });
+        T({ freq: base * 3, dur: 0.08, type: 'sine', vol: 0.045 * v, delay: 0.055 });
+        break;
+      case 'squish':
+        T({ freq: base * 0.78, to: base * 1.48, dur: 0.09, type: 'sine', vol: 0.07 * v, delay: 0.01 });
+        T({ freq: base * 1.48, to: base * 0.86, dur: 0.08, type: 'sine', vol: 0.045 * v, delay: 0.065 });
+        break;
+      case 'slash':
+        N({ filter: 'highpass', freq: 2600 * br, toFreq: 4200, dur: 0.09, vol: 0.07 * v, delay: 0.004 });
+        break;
+    }
+  }
+
   const AudioSys = {
     ctx: null, master: null, sfxGain: null, musicGain: null, noiseBuf: null,
     muted: false, bgmWanted: null, bgmMode: null, bgmTimer: null, bgmStep: 0, nextStepTime: 0, tension: 0,
@@ -146,38 +238,41 @@
             N({ filter: 'bandpass', freq: opt.heavy ? 900 : 1900, toFreq: opt.heavy ? 380 : 900, dur: opt.heavy ? 0.16 : 0.09, vol: opt.heavy ? 0.22 : 0.13, q: 1.2 });
             break;
           }
-          // 技ごとに音程・音色・ノイズの帯域を変える（同じ技は毎回同じ音）
+          // 技ごとに音程・音色・ノイズの帯域を変え、キャラの属性で音色を寄せる（同じ技は毎回同じ音）
           const pose = opt.pose || 'slash';
-          const pm = semiMul((h % 25) - 12);
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 25) - 12 + sf.semi);
           const color = (h >>> 5) % 6;
           const wave = ['triangle', 'sawtooth', 'square', 'sine'][(h >>> 9) % 4];
           const heavy = !!opt.heavy || pose === 'slam' || pose === 'burst';
           const dur = (heavy ? 0.15 : 0.085) + ((h >>> 13) % 5) * 0.008;
+          const br = sf.bright || 1;
           if (pose === 'slam') {
-            N({ filter: 'lowpass', freq: 860 * pm, toFreq: 110 * pm, dur: dur + 0.03, vol: 0.24, q: 0.9 });
+            N({ filter: 'lowpass', freq: 860 * pm * br, toFreq: 110 * pm, dur: dur + 0.03, vol: 0.24, q: 0.9 });
             T({ freq: 118 * pm, to: 52 * pm, dur: dur + 0.05, type: wave, vol: 0.18, lowpass: 1100 });
             T({ freq: 230 * pm, to: 120 * pm, dur: dur, type: 'square', vol: 0.05, delay: 0.012, lowpass: 1800 });
           } else if (pose === 'thrust' || pose === 'dash') {
-            N({ filter: 'bandpass', freq: 1500 * pm + color * 120, toFreq: 3600 * pm + color * 180, dur: dur * 0.9, vol: 0.18, q: 1.5 });
+            N({ filter: 'bandpass', freq: (1500 * pm + color * 120) * br, toFreq: (3600 * pm + color * 180) * br, dur: dur * 0.9, vol: 0.18, q: 1.5 });
             T({ freq: 430 * pm + color * 35, to: 760 * pm + color * 45, dur: dur, type: wave, vol: 0.1, lowpass: 2600 });
             T({ freq: (620 + color * 60) * pm, dur: 0.07, type: 'sine', vol: 0.05, delay: 0.025 });
           } else if (pose === 'spin' || pose === 'burst') {
-            N({ filter: 'bandpass', freq: 700 * pm + color * 90, toFreq: 2300 * pm, dur: dur + 0.02, vol: 0.15, q: 1.1 });
-            N({ filter: 'highpass', freq: 1400 * pm + color * 100, toFreq: 900 * pm, dur: dur, vol: 0.09, q: 1.8, delay: 0.025 });
+            N({ filter: 'bandpass', freq: (700 * pm + color * 90) * br, toFreq: 2300 * pm * br, dur: dur + 0.02, vol: 0.15, q: 1.1 });
+            N({ filter: 'highpass', freq: (1400 * pm + color * 100) * br, toFreq: 900 * pm, dur: dur, vol: 0.09, q: 1.8, delay: 0.025 });
             T({ freq: (310 + color * 40) * pm, to: (480 + color * 50) * pm, dur: dur + 0.04, type: wave, vol: 0.11, lowpass: 2000 });
           } else if (pose === 'rise') {
-            N({ filter: 'bandpass', freq: 520 * pm + color * 70, toFreq: 1900 * pm, dur: dur + 0.06, vol: 0.17, q: 1.2 });
+            N({ filter: 'bandpass', freq: (520 * pm + color * 70) * br, toFreq: 1900 * pm * br, dur: dur + 0.06, vol: 0.17, q: 1.2 });
             T({ freq: (260 + color * 25) * pm, to: (560 + color * 40) * pm, dur: dur + 0.06, type: wave, vol: 0.12, lowpass: 2200 });
           } else if (pose === 'cast') {
-            N({ filter: 'highpass', freq: 2200 * pm, toFreq: 1300 * pm, dur: dur, vol: 0.1, q: 1.4 });
+            N({ filter: 'highpass', freq: 2200 * pm * br, toFreq: 1300 * pm, dur: dur, vol: 0.1, q: 1.4 });
             T({ freq: (520 + color * 55) * pm, to: (760 + color * 65) * pm, dur: dur + 0.02, type: wave, vol: 0.13, lowpass: 3000 });
             T({ freq: (900 + color * 70) * pm, dur: 0.08, type: 'sine', vol: 0.05, delay: 0.02 });
           } else {
             // slash 系：技ごとに帯域と倍音をずらした斬撃音
-            N({ filter: 'bandpass', freq: (1500 + color * 190) * pm, toFreq: (420 + color * 55) * pm, dur: dur, vol: heavy ? 0.24 : 0.16, q: 1.25 + (color % 3) * 0.15 });
+            N({ filter: 'bandpass', freq: (1500 + color * 190) * pm * br, toFreq: (420 + color * 55) * pm, dur: dur, vol: heavy ? 0.24 : 0.16, q: 1.25 + (color % 3) * 0.15 });
             T({ freq: (240 + color * 34) * pm, to: (480 + color * 48) * pm, dur: dur + 0.015, type: wave, vol: heavy ? 0.13 : 0.085, lowpass: 2400 });
             T({ freq: (1050 + color * 110) * pm, to: (1700 + color * 150) * pm, dur: 0.065, type: color % 2 ? 'sine' : 'triangle', vol: 0.045, delay: 0.012 });
           }
+          accentSfx(T, N, sf, 420 * pm, heavy ? 1.05 : 0.85);
           break;
         }
         case 'lunge': {
@@ -187,17 +282,45 @@
             break;
           }
           const h = moveSeed(opt);
-          const pm = semiMul((h % 17) - 8);
-          N({ filter: 'bandpass', freq: (460 + (h % 5) * 80) * pm, toFreq: (2100 + (h >>> 3) % 5 * 220) * pm, dur: 0.13 + (h % 4) * 0.015, vol: 0.14, q: 1.0 });
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 17) - 8 + sf.semi);
+          const br = sf.bright || 1;
+          N({ filter: 'bandpass', freq: (460 + (h % 5) * 80) * pm * br, toFreq: (2100 + (h >>> 3) % 5 * 220) * pm * br, dur: 0.13 + (h % 4) * 0.015, vol: 0.14, q: 1.0 });
           T({ freq: (170 + (h >>> 4) % 60) * pm, to: (380 + (h >>> 7) % 90) * pm, dur: 0.12, type: ['sawtooth', 'triangle', 'square'][h % 3], vol: 0.055, lowpass: 1100 + (h % 3) * 300 });
+          accentSfx(T, N, sf, 400 * pm, 0.8);
           break;
         }
         case 'hit': {
           const heavy = !!opt.heavy;
-          N({ filter: 'lowpass', freq: heavy ? 2200 : 3200, toFreq: 220, dur: heavy ? 0.2 : 0.1, vol: heavy ? 0.42 : 0.26 });
-          T({ freq: heavy ? 150 : 210, to: 52, dur: heavy ? 0.22 : 0.12, type: 'sine', vol: heavy ? 0.5 : 0.3 });
-          if (heavy) T({ freq: 720, to: 260, dur: 0.13, type: 'square', vol: 0.08, lowpass: 1400 });
+          const sf = themeSfx(opt);
+          const ts = semiMul(sf.semi);
+          const br = sf.bright || 1;
+          const eff = opt.effect || 'slash';
+          N({ filter: 'lowpass', freq: (heavy ? 2200 : 3200) * br, toFreq: 220, dur: heavy ? 0.2 : 0.1, vol: heavy ? 0.42 : 0.26 });
+          T({ freq: (heavy ? 150 : 210) * ts, to: 52, dur: heavy ? 0.22 : 0.12, type: 'sine', vol: heavy ? 0.5 : 0.3 });
+          if (heavy) T({ freq: 720 * ts, to: 260, dur: 0.13, type: 'square', vol: 0.08, lowpass: 1400 });
           if (opt.armored) T({ freq: 1250, to: 900, dur: 0.15, type: 'square', vol: 0.08, lowpass: 2500 });
+          // 技の当たり方（斬撃・打撃・突き・爆発・浮上・叩きつけ・蹴り）で質感を変える
+          if (eff === 'slash') {
+            N({ filter: 'bandpass', freq: 2400 * br, toFreq: 900 * ts, dur: 0.09, vol: 0.12, q: 1.6, delay: 0.004 });
+          } else if (eff === 'thrust') {
+            T({ freq: 1280 * ts, to: 640 * ts, dur: 0.07, type: 'square', vol: 0.075, lowpass: 3200, delay: 0.004 });
+            N({ filter: 'highpass', freq: 3000 * br, dur: 0.06, vol: 0.08 });
+          } else if (eff === 'blunt' || eff === 'kick') {
+            T({ freq: (eff === 'kick' ? 240 : 190) * ts, to: 70 * ts, dur: 0.16, type: 'triangle', vol: 0.16, lowpass: 900 });
+          } else if (eff === 'burst') {
+            N({ filter: 'bandpass', freq: 1200 * br, toFreq: 3600 * br, dur: 0.14, vol: 0.1, q: 0.9, delay: 0.005 });
+          } else if (eff === 'rise') {
+            N({ filter: 'bandpass', freq: 700 * br, toFreq: 2800 * br, dur: 0.16, vol: 0.1, q: 1.1, delay: 0.005 });
+            T({ freq: 260 * ts, to: 620 * ts, dur: 0.15, type: 'triangle', vol: 0.08, delay: 0.005 });
+          } else if (eff === 'slam') {
+            T({ freq: 86 * ts, to: 40 * ts, dur: 0.24, type: 'sine', vol: 0.26 });
+            N({ filter: 'lowpass', freq: 700 * br, toFreq: 120, dur: 0.2, vol: 0.14 });
+          }
+          if (heavy && (eff === 'slash' || eff === 'blunt' || eff === 'slam')) {
+            N({ filter: 'bandpass', freq: 1600 * br, toFreq: 500 * ts, dur: 0.14, vol: 0.08, delay: 0.01 });
+          }
+          accentSfx(T, N, sf, 380 * ts, 0.85);
           // コンボがつながるほど音階が上がる爽快音
           if (opt.combo >= 2) {
             const scale = ['C5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6', 'A6', 'C7'];
@@ -214,10 +337,13 @@
             T({ freq: 95, to: 34, dur: 0.34, type: 'sine', vol: 0.5 });
             break;
           }
-          const pm = semiMul((h % 15) - 7);
-          N({ filter: 'lowpass', freq: (760 + (h % 4) * 90) * pm, toFreq: (80 + (h >>> 3) % 30) * pm, dur: 0.24 + (h % 4) * 0.02, vol: 0.3 });
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 15) - 7 + sf.semi);
+          const br = sf.bright || 1;
+          N({ filter: 'lowpass', freq: (760 + (h % 4) * 90) * pm * br, toFreq: (80 + (h >>> 3) % 30) * pm, dur: 0.24 + (h % 4) * 0.02, vol: 0.3 });
           T({ freq: (88 + (h >>> 5) % 34) * pm, to: (34 + (h >>> 7) % 12) * pm, dur: 0.26 + (h % 3) * 0.025, type: ['sine', 'triangle', 'sawtooth'][h % 3], vol: 0.34, lowpass: 900 });
-          T({ freq: (190 + (h >>> 9) % 70) * pm, to: 70, dur: 0.12, type: 'square', vol: 0.05, delay: 0.01, lowpass: 1300 });
+          T({ freq: (190 + (h >>> 9) % 70) * pm, to: 70 * pm, dur: 0.12, type: 'square', vol: 0.05, delay: 0.01, lowpass: 1300 });
+          accentSfx(T, N, sf, 420 * pm, 0.95);
           break;
         }
         case 'cast': {
@@ -227,8 +353,10 @@
             T({ freq: 780, to: 1560, dur: 0.16, type: 'triangle', vol: 0.08, delay: 0.03 });
             break;
           }
-          // 技ごとに音階・波形・和音構成を変えた発動音
-          const pm = semiMul((h % 25) - 12);
+          // 技ごとに音階・波形・和音構成を変えた発動音＋キャラ属性の音色
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 25) - 12 + sf.semi);
+          const br = sf.bright || 1;
           const back = opt.kind === 'back';
           const base = (back ? 300 : 420) * pm;
           const wave = ['sine', 'triangle', 'square', 'sawtooth'][(h >>> 4) % 4];
@@ -242,8 +370,9 @@
             T({ freq: base, to: base * shift, dur: 0.16, type: wave, vol: 0.14, lowpass: 3000 });
             T({ freq: base * shift, to: base * shift * 1.5, dur: 0.16, type: wave2, vol: 0.065, delay: 0.03 });
           }
-          N({ filter: 'highpass', freq: (2600 + (h % 4) * 350) * (back ? 0.8 : 1), dur: 0.11, vol: 0.035, delay: 0.008 });
+          N({ filter: 'highpass', freq: (2600 + (h % 4) * 350) * (back ? 0.8 : 1) * br, dur: 0.11, vol: 0.035, delay: 0.008 });
           if ((h >>> 12) % 3 === 0) T({ freq: base * 2, dur: 0.1, type: 'sine', vol: 0.045, delay: 0.045 });
+          accentSfx(T, N, sf, 420 * pm, 0.95);
           break;
         }
         case 'recovery': {
@@ -254,10 +383,13 @@
             N({ filter: 'highpass', freq: 1200, dur: 0.26, vol: 0.12 });
             break;
           }
-          const pm = semiMul((h % 17) - 6);
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 17) - 6 + sf.semi);
+          const br = sf.bright || 1;
           T({ freq: (220 + (h % 4) * 30) * pm, to: (760 + (h % 5) * 70) * pm, dur: 0.25 + (h % 3) * 0.02, type: ['sawtooth', 'square', 'triangle'][h % 3], vol: 0.1, lowpass: 1500 + (h % 4) * 250 });
           T({ freq: (460 + (h >>> 4) % 80) * pm, to: (1180 + (h >>> 7) % 160) * pm, dur: 0.22, type: ['triangle', 'sine', 'sawtooth'][(h >>> 3) % 3], vol: 0.08, delay: 0.035 });
-          N({ filter: 'highpass', freq: (1000 + (h % 5) * 180) * pm, dur: 0.22, vol: 0.09 });
+          N({ filter: 'highpass', freq: (1000 + (h % 5) * 180) * pm * br, dur: 0.22, vol: 0.09 });
+          accentSfx(T, N, sf, 360 * pm, 0.8);
           break;
         }
         case 'armor': {
@@ -267,9 +399,12 @@
             T({ freq: 1320, dur: 0.14, type: 'square', vol: 0.06, delay: 0.02, lowpass: 3000 });
             break;
           }
-          const pm = semiMul((h % 19) - 8);
+          const sf = themeSfx(opt);
+          const pm = semiMul((h % 19) - 8 + sf.semi);
+          const br = sf.bright || 1;
           T({ freq: (760 + (h % 5) * 55) * pm, dur: 0.15, type: ['square', 'triangle', 'sawtooth'][h % 3], vol: 0.085, lowpass: 2400 + (h % 3) * 400 });
           T({ freq: (1150 + (h >>> 5) % 140) * pm, dur: 0.13, type: ['square', 'sine', 'triangle'][(h >>> 3) % 3], vol: 0.055, delay: 0.018, lowpass: 2800 });
+          if (sf.accent === 'chime' || sf.accent === 'slash' || sf.accent === 'zap') accentSfx(T, N, sf, 420 * pm, 0.55);
           break;
         }
         case 'clash':

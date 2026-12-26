@@ -46,6 +46,64 @@
     speed: { name: 'いなずま', label: 'スピードアップ！', color: '#6fe3ff', glow: '#d6f8ff' },
     power: { name: 'グローブ', label: 'パワーアップ！', color: '#ff7a9c', glow: '#ffd0dc' }
   };
+  // キャラクターの属性（theme）ごとの被弾・KOパーティクルと演出傾向
+  // a/b: メイン・サブのパーティクル形状 / fx: 挙動（burst=標準, sparkle=軽く舞う, puff=ゆっくり広がる, shard=鋭く飛散, shock=重く落ちる, ripple=波紋, zap=素早く弾ける）
+  const THEME_FX = {
+    fire:     { a: 'ember',   b: 'spark',  fx: 'burst' },
+    wind:     { a: 'wisp',    b: 'petal',  fx: 'sparkle' },
+    star:     { a: 'star',    b: 'plus',   fx: 'sparkle' },
+    rock:     { a: 'debris',  b: 'spark',  fx: 'shock' },
+    ice:      { a: 'shard',   b: 'plus',   fx: 'shard' },
+    thunder:  { a: 'bolt',    b: 'spark',  fx: 'zap' },
+    water:    { a: 'droplet', b: 'ringlet', fx: 'burst' },
+    sound:    { a: 'note',    b: 'ringlet', fx: 'ripple' },
+    light:    { a: 'plus',    b: 'star',   fx: 'sparkle' },
+    shadow:   { a: 'wisp',    b: 'spark',  fx: 'puff' },
+    flower:   { a: 'petal',   b: 'plus',   fx: 'sparkle' },
+    moon:     { a: 'plus',    b: 'star',   fx: 'ripple' },
+    chi:      { a: 'ringlet', b: 'spark',  fx: 'shock' },
+    dance:    { a: 'note',    b: 'petal',  fx: 'ripple' },
+    time:     { a: 'gear',    b: 'spark',  fx: 'ripple' },
+    gravity:  { a: 'ringlet', b: 'wisp',   fx: 'puff' },
+    steel:    { a: 'shard',   b: 'spark',  fx: 'shard' },
+    poison:   { a: 'droplet', b: 'wisp',   fx: 'puff' },
+    rain:     { a: 'droplet', b: 'petal',  fx: 'ripple' },
+    puppet:   { a: 'note',    b: 'star',   fx: 'ripple' },
+    honey:    { a: 'droplet', b: 'spark',  fx: 'burst' },
+    bone:     { a: 'debris',  b: 'wisp',   fx: 'shock' },
+    smoke:    { a: 'wisp',    b: 'ringlet', fx: 'puff' },
+    hades:    { a: 'ember',   b: 'wisp',   fx: 'puff' },
+    blood:    { a: 'droplet', b: 'spark',  fx: 'slash' },
+    magic:    { a: 'star',    b: 'plus',   fx: 'sparkle' },
+    ink:      { a: 'droplet', b: 'wisp',   fx: 'puff' },
+    prism:    { a: 'shard',   b: 'plus',   fx: 'sparkle' },
+    firework: { a: 'spark',   b: 'star',   fx: 'burst' },
+    bubble:   { a: 'ringlet', b: 'droplet', fx: 'ripple' },
+    sand:     { a: 'debris',  b: 'wisp',   fx: 'puff' },
+    talisman: { a: 'paper',   b: 'plus',   fx: 'sparkle' },
+    gem:      { a: 'shard',   b: 'star',   fx: 'sparkle' },
+    ancient:  { a: 'ringlet', b: 'plus',   fx: 'shock' },
+    alchemy:  { a: 'droplet', b: 'plus',   fx: 'burst' },
+    sweets:   { a: 'petal',   b: 'plus',   fx: 'sparkle' },
+    sky:      { a: 'wisp',    b: 'spark',  fx: 'burst' },
+    spin:     { a: 'ringlet', b: 'spark',  fx: 'slash' },
+    gun:      { a: 'spark',   b: 'debris', fx: 'zap' },
+    slime:    { a: 'droplet', b: 'ringlet', fx: 'puff' }
+  };
+  const DEFAULT_THEME_FX = { a: 'star', b: 'spark', fx: 'burst' };
+  // 技の当たり方（hitboxes[].effect）ごとの演出傾向
+  // n: 粒子数倍率 / pow: 飛散速度倍率 / grav: 重力 / bias: 上下バイアス / ring: 追加リング数
+  // spread: 縦方向の広がり / dir: 攻撃方向への集中度（0=放射, 1=一直線）
+  const HIT_EFFECT_FX = {
+    slash:  { n: 1.0,  pow: 1.1,  grav: 420, bias: 0,   ring: 0, spread: 0.6,  dir: 0.5 },
+    blunt:  { n: 0.9,  pow: 0.78, grav: 320, bias: -10, ring: 1, spread: 1.0,  dir: 0 },
+    thrust: { n: 0.75, pow: 1.2,  grav: 180, bias: -15, ring: 0, spread: 0.3,  dir: 0.85 },
+    burst:  { n: 1.25, pow: 1.05, grav: 360, bias: -20, ring: 1, spread: 1.0,  dir: 0 },
+    rise:   { n: 0.85, pow: 0.95, grav: -220, bias: -90, ring: 0, spread: 0.7, dir: 0 },
+    slam:   { n: 1.3,  pow: 1.12, grav: 700, bias: 60,  ring: 2, spread: 1.0,  dir: 0 },
+    kick:   { n: 0.85, pow: 1.0,  grav: 340, bias: 0,   ring: 0, spread: 0.75, dir: 0.65 }
+  };
+  const DEFAULT_HIT_EFFECT_FX = HIT_EFFECT_FX.slash;
   // フィーバー: 攻撃を当てる／受けることでヒートが溜まり、満タンで一定時間
   // 攻撃力・ふっとばし・移動速度が上がる逆転のチャンス（KO中は発動解除）
   const FEVER = {
@@ -1000,6 +1058,8 @@
     applyHit(attacker, victim, hit, meta) {
       if (!victim || victim.dead || victim.invuln > 0) return false;
       const dirSign = meta.dirSign || 1;
+      const hitEffect = hit.effect || 'slash';
+      const hitTheme = (attacker && attacker.char && attacker.char.theme) || '';
       // スター（むてき）中はダメージも状態異常も無効。弾く演出だけ出す
       if (victim.star > 0) {
         this.emit({
@@ -1043,7 +1103,8 @@
         if (hit.status2) this.applyStatus(attacker, victim, hit.status2);
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
-          heavy: false, dir: dirSign, armored: false, kb: 0, combo: 0
+          heavy: false, dir: dirSign, armored: false, kb: 0, combo: 0,
+          effect: hitEffect, theme: hitTheme
         });
         return true;
       }
@@ -1056,7 +1117,8 @@
         victim.comboCount = 0; victim.comboDamage = 0; victim.comboBy = -1; victim.comboTimer = 0;
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
-          heavy: dmg >= 12, dir: dirSign, armored: true, combo: 0
+          heavy: dmg >= 12, dir: dirSign, armored: true, combo: 0,
+          effect: hitEffect, theme: hitTheme
         });
         return true;
       }
@@ -1129,7 +1191,7 @@
       this.emit({
         type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
         heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb),
-        combo: comboN
+        combo: comboN, effect: hitEffect, theme: hitTheme
       });
       if (comboN === 3 || comboN === 5 || comboN === 8 || comboN === 12) {
         this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId });
@@ -1706,8 +1768,10 @@
         if (ev.type === 'hit') {
           this.shake = Math.max(this.shake, ev.heavy ? 13 : 6);
           if (ev.heavy) this.flash = Math.max(this.flash, 0.12);
-          const col = ev.armored ? '#ffe36e' : (SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffffff');
-          this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored);
+          const ch = SS.CHAR_BY_ID[ev.c];
+          const col = ev.armored ? '#ffe36e' : (ch ? ch.colors.glow : '#ffffff');
+          const theme = ev.theme || (ch ? ch.theme : '');
+          this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored, ev.effect || 'slash', theme);
           if (ev.heavy && !ev.armored) {
             this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#fff3c4', t: 0, dur: 0.3, r0: 16, r1: 88 });
           }
@@ -1731,7 +1795,9 @@
             this.shake = Math.max(this.shake, ev.combo >= 8 ? 10 : 7);
           }
         } else if (ev.type === 'projBlast') {
-          const col = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffd166';
+          const ch = SS.CHAR_BY_ID[ev.c];
+          const col = ch ? ch.colors.glow : '#ffd166';
+          const tf = (ch && THEME_FX[ch.theme]) || DEFAULT_THEME_FX;
           this.shake = Math.max(this.shake, 7);
           this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: col, t: 0, dur: 0.3, r0: 18, r1: 118 });
           for (let k = 0; k < 10; k++) {
@@ -1739,7 +1805,9 @@
             this.particles.push({
               x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
               life: 0.3 + Math.random() * 0.35, maxLife: 0.65, size: 3 + Math.random() * 5,
-              color: k % 2 ? col : '#fff3c4', gravity: 220, shape: k % 2 ? 'star' : 'circle',
+              color: k % 2 ? col : '#fff3c4',
+              gravity: tf.fx === 'puff' ? 90 : (tf.fx === 'shock' ? 380 : 220),
+              shape: k % 4 === 0 ? 'spark' : (k % 2 ? tf.a : tf.b),
               rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10
             });
           }
@@ -1798,6 +1866,50 @@
           }
         } else if (ev.type === 'lunge' && ev.air) {
           for (let k = 0; k < 4; k++) this.spawnSpeedLine(ev.x, ev.y - 40, SS.CHAR_BY_ID[ev.c].colors.glow);
+        } else if (ev.type === 'cast') {
+          // 技の発動: キャラの属性に合わせた小さなリングと光粒
+          const ch = SS.CHAR_BY_ID[ev.c];
+          if (ch) {
+            const col = ch.colors.glow || ch.colors.main;
+            const tf = THEME_FX[ch.theme] || DEFAULT_THEME_FX;
+            const cy = (ev.y != null ? ev.y : 0) - 46;
+            this.vfx.push({ type: 'ring', x: ev.x, y: cy, color: col, t: 0, dur: 0.26, r0: 8, r1: 46 });
+            for (let k = 0; k < 4; k++) {
+              const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 90;
+              this.particles.push({
+                x: ev.x, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50,
+                life: 0.2 + Math.random() * 0.22, maxLife: 0.46, size: 2.5 + Math.random() * 2.5,
+                color: k % 2 ? col : '#ffffff', gravity: tf.fx === 'puff' ? 30 : 60,
+                shape: k % 2 ? tf.a : tf.b, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10
+              });
+            }
+          }
+        } else if (ev.type === 'slam') {
+          // 叩きつけ技: 接地の衝撃波と土煙
+          const ch = SS.CHAR_BY_ID[ev.c];
+          if (ch) {
+            const col = ch.colors.glow || ch.colors.main;
+            this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: col, t: 0, dur: 0.34, r0: 14, r1: 96 });
+            this.spawnDust(ev.x, ev.y, 6, col, 1.0);
+            this.shake = Math.max(this.shake, 5);
+          }
+        } else if (ev.type === 'projSpawn') {
+          // 弾の発射: 発射点にキャラ属性の光輪と光粒を添える
+          const ch = SS.CHAR_BY_ID[ev.c];
+          if (ch) {
+            const col = ch.colors.glow || ch.colors.main;
+            const tf = THEME_FX[ch.theme] || DEFAULT_THEME_FX;
+            this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: col, t: 0, dur: 0.22, r0: 6, r1: 30 });
+            for (let k = 0; k < 3; k++) {
+              const a = Math.random() * Math.PI * 2, sp = 30 + Math.random() * 70;
+              this.particles.push({
+                x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20,
+                life: 0.18 + Math.random() * 0.16, maxLife: 0.36, size: 2 + Math.random() * 2.5,
+                color: k === 0 ? '#ffffff' : col, gravity: 30, shape: k % 2 ? tf.a : tf.b,
+                rot: Math.random() * 6, vr: (Math.random() - 0.5) * 8
+              });
+            }
+          }
         } else if (ev.type === 'clash') {
           // 攻撃同士のクラッシュ: 白金色の閃光と衝撃波
           const c1 = SS.CHAR_BY_ID[ev.c] ? SS.CHAR_BY_ID[ev.c].colors.glow : '#ffe36e';
@@ -1920,16 +2032,46 @@
       });
     }
 
-    spawnHitFx(x, y, color, dmg, dir, heavy, armored) {
-      const n = heavy ? 18 : 10;
+    spawnHitFx(x, y, color, dmg, dir, heavy, armored, effect, theme) {
+      const ef = HIT_EFFECT_FX[effect] || DEFAULT_HIT_EFFECT_FX;
+      const tf = THEME_FX[theme] || DEFAULT_THEME_FX;
+      const bdir = dir >= 0 ? 1 : -1;
+      const n = Math.max(4, Math.round((heavy ? 18 : 10) * ef.n));
+      const grav = ef.grav + (tf.fx === 'shock' ? 160 : (tf.fx === 'puff' || tf.fx === 'sparkle' || tf.fx === 'ripple' ? -160 : 0));
+      const pow = ef.pow * (tf.fx === 'shard' || tf.fx === 'zap' ? 1.2 : (tf.fx === 'puff' || tf.fx === 'ripple' ? 0.68 : 1));
+      const spread = Math.max(0.25, ef.spread * (tf.fx === 'slash' ? 0.6 : 1));
+      const lifeMul = tf.fx === 'sparkle' || tf.fx === 'puff' ? 1.45 : (tf.fx === 'zap' ? 0.85 : 1);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
-        const sp = (heavy ? 150 : 90) + Math.random() * (heavy ? 420 : 260);
+        let vx = Math.cos(a), vy = Math.sin(a);
+        if (ef.dir > 0) {
+          vx = vx * (1 - ef.dir) + bdir * (0.45 + Math.random() * 0.55) * ef.dir;
+          vy = vy * spread;
+        } else {
+          vy = vy * spread;
+        }
+        const sp = ((heavy ? 150 : 90) + Math.random() * (heavy ? 420 : 260)) * pow;
         this.particles.push({
-          x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
-          life: 0.24 + Math.random() * 0.3, maxLife: 0.55, size: 2.5 + Math.random() * (heavy ? 5 : 3.5),
-          color: i % 4 === 0 ? '#ffffff' : color, gravity: 540, shape: i % 3 === 0 ? 'star' : 'spark',
+          x: x, y: y, vx: vx * sp, vy: vy * sp + ef.bias,
+          life: (0.24 + Math.random() * 0.3) * lifeMul,
+          maxLife: tf.fx === 'sparkle' || tf.fx === 'puff' ? 0.8 : 0.55,
+          size: (2.5 + Math.random() * (heavy ? 5 : 3.5)) * (tf.fx === 'puff' ? 1.25 : 1),
+          color: i % 4 === 0 ? '#ffffff' : color,
+          gravity: grav, shape: i % 5 === 0 ? 'spark' : (i % 2 ? tf.a : tf.b),
           rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14
+        });
+      }
+      // 技の性質（斬撃・打撃・突き・爆発・浮上・叩きつけ・蹴り）に合わせた当たり軌跡
+      this.vfx.push({
+        type: 'effectHit', effect: effect || 'slash', x: x, y: y, color: color, dir: bdir,
+        heavy: !!heavy, t: 0, dur: heavy ? 0.34 : 0.24
+      });
+      // テーマに応じた追加の波紋・衝撃リング
+      const rings = (ef.ring || 0) + (tf.fx === 'ripple' ? 2 : (tf.fx === 'shock' ? 1 : (tf.fx === 'burst' && heavy ? 1 : 0)));
+      for (let r = 0; r < rings; r++) {
+        this.vfx.push({
+          type: 'ring', x: x, y: y, color: r % 2 ? '#ffffff' : color,
+          t: 0, dur: 0.3 + r * 0.1, r0: 12 + r * 6, r1: (heavy ? 86 : 62) + r * 24
         });
       }
       this.vfx.push({
@@ -1958,7 +2100,11 @@
         p.vy += (p.gravity || 0) * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
         p.rot += (p.vr || 0) * dt;
-        if (p.shape === 'spark') { p.vx *= (1 - 2.2 * dt); p.vy *= (1 - 2.2 * dt); }
+        if (p.shape === 'spark' || p.shape === 'ember' || p.shape === 'bolt') {
+        p.vx *= (1 - 2.2 * dt); p.vy *= (1 - 2.2 * dt);
+      } else if (p.shape === 'wisp' || p.shape === 'ringlet' || p.shape === 'petal') {
+        p.vx *= (1 - 1.4 * dt); p.vy *= (1 - 0.6 * dt);
+      }
       }
       // 上限を超えた分は古いものから間引く
       if (this.particles.length > MAX_PARTICLES) {
@@ -2183,4 +2329,6 @@
   SS.Game = Game;
   SS.NetConst = { W: W, H: H, STAGE: STAGE, BLAST: BLAST, TICK: TICK, EMPTY_INPUT: EMPTY_INPUT };
   SS.FEVER = FEVER;
+  SS.THEME_FX = THEME_FX;
+  SS.HIT_EFFECT_FX = HIT_EFFECT_FX;
 })(typeof window !== 'undefined' ? window : globalThis);

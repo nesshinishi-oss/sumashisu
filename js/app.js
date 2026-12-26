@@ -540,7 +540,7 @@
       case 'projStick': A.sfx('land'); break;
       case 'land': if (!ev.quiet) A.sfx('land'); break;
       case 'hit':
-        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1 });
+        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1, effect: ev.effect, theme: ev.theme, c: ev.c });
         if (ev.by != null && ev.by >= 0) state.dealt[ev.by] = (state.dealt[ev.by] || 0) + (ev.dmg || 0);
         break;
       case 'ko': A.sfx('ko'); break;
@@ -1301,7 +1301,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222u');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222v');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

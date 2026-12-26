@@ -2307,6 +2307,83 @@
         ctx.strokeText(v.text || '', 0, 0);
         ctx.fillStyle = v.color || '#ffe36e';
         ctx.fillText(v.text || '', 0, 0);
+      } else if (v.type === 'effectHit') {
+        // 技の性質（斬撃・打撃・突き・爆発・浮上・叩きつけ・蹴り）ごとの当たり軌跡
+        const eff = v.effect || 'slash';
+        const dir = v.dir >= 0 ? 1 : -1;
+        const sp = 1 - k;
+        const grow = easeOut(k);
+        ctx.translate(v.x, v.y);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        if (eff === 'slash') {
+          for (let s = 0; s < 2; s++) {
+            const rr0 = (v.heavy ? 44 : 30) * (0.55 + grow * 0.6) + s * 14;
+            ctx.save();
+            ctx.rotate((dir > 0 ? -0.75 : Math.PI + 0.75) + (s ? 0.35 : 0) * dir);
+            ctx.strokeStyle = hexA(s ? v.color : '#ffffff', sp * (s ? 0.85 : 0.7));
+            ctx.lineWidth = (s ? 6 : 3.5) * sp + 1;
+            ctx.beginPath(); ctx.arc(0, 0, rr0, -0.85, 0.85); ctx.stroke();
+            ctx.restore();
+          }
+        } else if (eff === 'thrust') {
+          const len = (v.heavy ? 112 : 78) * (0.55 + grow * 0.7);
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 8 * sp + 1;
+          ctx.beginPath(); ctx.moveTo(-dir * 24, 0); ctx.lineTo(dir * len * 0.72, 0); ctx.stroke();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.9); ctx.lineWidth = 4 * sp + 1;
+          ctx.beginPath(); ctx.moveTo(-dir * 16, 0); ctx.lineTo(dir * len, 0); ctx.stroke();
+          for (let s = 0; s < 2; s++) {
+            const a = (dir > 0 ? 0 : Math.PI) + (s ? 0.5 : -0.5);
+            ctx.strokeStyle = hexA(v.color, sp * 0.7); ctx.lineWidth = 2.5 * sp + 1;
+            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+            ctx.lineTo(Math.cos(a) * len * 0.6, Math.sin(a) * len * 0.6); ctx.stroke();
+          }
+        } else if (eff === 'blunt') {
+          const rr0 = 10 + grow * (v.heavy ? 46 : 32);
+          ctx.fillStyle = hexA(v.color, sp * 0.34);
+          ctx.beginPath(); ctx.arc(0, 0, rr0, 0, TAU); ctx.fill();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.8); ctx.lineWidth = 4 * sp + 1;
+          ctx.beginPath(); ctx.arc(0, 0, rr0, 0, TAU); ctx.stroke();
+        } else if (eff === 'burst') {
+          const nR = v.heavy ? 12 : 8;
+          const len = (v.heavy ? 74 : 52) * (0.4 + grow * 0.85);
+          for (let i = 0; i < nR; i++) {
+            const a = i * TAU / nR + 0.2;
+            ctx.strokeStyle = hexA(i % 2 ? v.color : '#ffffff', sp * 0.8);
+            ctx.lineWidth = (i % 2 ? 3.5 : 2.5) * sp + 1;
+            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+            ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.stroke();
+          }
+        } else if (eff === 'rise') {
+          for (let s = 0; s < 4; s++) {
+            const ox = (s - 1.5) * 12;
+            const hgt = (58 + (s % 2) * 26) * (0.4 + grow * 0.9);
+            const y0 = 12 - grow * 18 - (s % 2) * 10;
+            ctx.strokeStyle = hexA(s % 2 ? v.color : '#ffffff', sp * 0.8);
+            ctx.lineWidth = 3 * sp + 1;
+            ctx.beginPath(); ctx.moveTo(ox, y0); ctx.lineTo(ox * 0.7, y0 - hgt); ctx.stroke();
+          }
+        } else if (eff === 'slam') {
+          const rx = 22 + grow * (v.heavy ? 76 : 52);
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 4.5 * sp + 1;
+          ctx.beginPath(); ctx.ellipse(0, 14, rx, rx * 0.32, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.65); ctx.lineWidth = 2.5 * sp + 1;
+          for (let s = 0; s < 5; s++) {
+            const a = Math.PI * (0.18 + s * 0.16);
+            const r0 = 14 + grow * 22, r1 = r0 + (v.heavy ? 44 : 28);
+            ctx.beginPath(); ctx.moveTo(-Math.cos(a) * r0, 12 + Math.sin(a) * r0 * 0.5);
+            ctx.lineTo(-Math.cos(a) * r1, 12 + Math.sin(a) * r1 * 0.5); ctx.stroke();
+          }
+        } else if (eff === 'kick') {
+          ctx.save();
+          ctx.rotate(dir > 0 ? 0 : Math.PI);
+          const rr0 = 20 + grow * (v.heavy ? 38 : 26);
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 7 * sp + 1;
+          ctx.beginPath(); ctx.arc(0, 0, rr0, -1.05, 1.05); ctx.stroke();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.75); ctx.lineWidth = 3 * sp + 1;
+          ctx.beginPath(); ctx.arc(0, 0, rr0 * 0.72, -0.85, 0.85); ctx.stroke();
+          ctx.restore();
+        }
       } else if (v.type === 'ring') {
         ctx.translate(v.x, v.y);
         ctx.globalCompositeOperation = 'lighter';
@@ -2631,6 +2708,72 @@
         if (p.shape === 'star') { starPath(ctx, 0, 0, p.size * 1.5, p.size * 0.55, 4, 0); ctx.fill(); }
         else {
           ctx.beginPath(); ctx.ellipse(0, 0, p.size * 1.6, p.size * 0.55, 0, 0, TAU); ctx.fill();
+        }
+      } else if (p.shape === 'ember' || p.shape === 'petal' || p.shape === 'droplet' || p.shape === 'note') {
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        if (p.shape === 'ember') {
+          ctx.beginPath(); ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.62, 0, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          ctx.beginPath(); ctx.arc(0, 0, p.size * 0.34, 0, TAU); ctx.fill();
+        } else if (p.shape === 'petal') {
+          ctx.beginPath(); ctx.ellipse(0, 0, p.size * 1.3, p.size * 0.62, 0.5, 0, TAU); ctx.fill();
+        } else if (p.shape === 'droplet') {
+          ctx.beginPath(); ctx.moveTo(0, -p.size * 1.7);
+          ctx.quadraticCurveTo(p.size * 1.1, 0, 0, p.size);
+          ctx.quadraticCurveTo(-p.size * 1.1, 0, 0, -p.size * 1.7); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.arc(-p.size * 0.35, p.size * 0.6, p.size * 0.62, 0, TAU); ctx.fill();
+          ctx.fillRect(p.size * 0.1, -p.size * 1.5, Math.max(1.2, p.size * 0.32), p.size * 2.1);
+        }
+      } else if (p.shape === 'plus' || p.shape === 'wisp') {
+        ctx.translate(p.x, p.y);
+        if (p.shape === 'plus') {
+          ctx.rotate((p.rot || 0) * 0.25);
+          ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, p.size * 0.55); ctx.lineCap = 'round';
+          const L = p.size * 1.5;
+          ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.moveTo(0, -L); ctx.lineTo(0, L); ctx.stroke();
+        } else {
+          ctx.globalAlpha = Math.min(1, a * 0.85);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(0, 0, p.size * (1.1 + (1 - a) * 0.9), 0, TAU); ctx.fill();
+        }
+      } else if (p.shape === 'debris' || p.shape === 'shard' || p.shape === 'bolt' || p.shape === 'gear' || p.shape === 'paper' || p.shape === 'ringlet') {
+        if (p.shape === 'ringlet') {
+          ctx.globalAlpha = Math.min(1, a * 1.1);
+          ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, p.size * 0.45);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1.1 + (1 - a) * 1.2), 0, TAU); ctx.stroke();
+        } else {
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+          if (p.shape === 'debris') {
+            const s2 = p.size * 1.15;
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.moveTo(-s2, -s2 * 0.55); ctx.lineTo(s2 * 0.8, -s2 * 0.8);
+            ctx.lineTo(s2, s2 * 0.5); ctx.lineTo(-s2 * 0.6, s2 * 0.9); ctx.closePath(); ctx.fill();
+          } else if (p.shape === 'shard') {
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.moveTo(0, -p.size * 1.7); ctx.lineTo(p.size * 0.7, 0);
+            ctx.lineTo(0, p.size * 1.7); ctx.lineTo(-p.size * 0.7, 0); ctx.closePath(); ctx.fill();
+          } else if (p.shape === 'bolt') {
+            ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1.2, p.size * 0.5);
+            ctx.lineJoin = 'miter'; ctx.lineCap = 'round';
+            const L = p.size * 1.6;
+            ctx.beginPath(); ctx.moveTo(-L, -L * 0.5); ctx.lineTo(-L * 0.15, 0);
+            ctx.lineTo(-L * 0.35, -L * 0.45); ctx.lineTo(L, L * 0.5); ctx.stroke();
+          } else if (p.shape === 'gear') {
+            ctx.fillStyle = p.color;
+            for (let g6 = 0; g6 < 6; g6++) {
+              ctx.save(); ctx.rotate(g6 * Math.PI / 3);
+              ctx.fillRect(-p.size * 0.32, -p.size * 1.35, p.size * 0.64, p.size * 0.7);
+              ctx.restore();
+            }
+            ctx.beginPath(); ctx.arc(0, 0, p.size, 0, TAU); ctx.fill();
+            ctx.fillStyle = 'rgba(20,10,40,0.35)';
+            ctx.beginPath(); ctx.arc(0, 0, p.size * 0.36, 0, TAU); ctx.fill();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size * 0.55, -p.size * 1.15, p.size * 1.1, p.size * 2.3);
+          }
         }
       } else if (p.shape === 'streak') {
         ctx.strokeStyle = p.color; ctx.lineWidth = p.size; ctx.lineCap = 'round';
