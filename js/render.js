@@ -2203,24 +2203,27 @@
         ctx.translate(v.x, v.y);
         ctx.globalCompositeOperation = 'lighter';
         const sp = 1 - k;
-        const n = v.big ? 14 : 8;
-        const len = (v.big ? 150 : 90) * (0.45 + easeOut(k) * 0.9);
+        // 技の強さに応じて本数・長さ・太さを連続的に変化させる
+        const psc = v.scale != null ? clamp(v.scale, 0.15, 1.15) : (v.big ? 0.85 : 0.45);
+        const sm = 0.72 + psc * 0.38;
+        const n = Math.max(4, Math.round((v.big ? 14 : 8) * (0.6 + psc * 0.45)));
+        const len = (v.big ? 150 : 90) * sm * (0.45 + easeOut(k) * 0.9);
         const rot = v.dir >= 0 ? 0.18 : -0.18;
         for (let i = 0; i < n; i++) {
           const a = i * TAU / n + rot + k * 0.35;
-          const r0 = 14 + easeOut(k) * (v.big ? 42 : 24);
+          const r0 = 14 + easeOut(k) * (v.big ? 42 : 24) * sm;
           const r1 = r0 + len * (0.65 + (i % 3) * 0.22);
           ctx.strokeStyle = hexA(i % 3 === 0 ? '#ffffff' : v.color, sp * (v.big ? 0.85 : 0.6));
-          ctx.lineWidth = (v.big ? 4.5 : 3) * sp + 1;
+          ctx.lineWidth = (v.big ? 4.5 : 3) * sm * sp + 1;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
           ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
           ctx.stroke();
         }
-        const cr = (v.big ? 80 : 48) * (0.5 + easeOut(k));
+        const cr = (v.big ? 80 : 48) * sm * (0.5 + easeOut(k));
         ctx.strokeStyle = hexA('#ffffff', sp * 0.9);
-        ctx.lineWidth = (v.big ? 5 : 3) * sp + 1;
+        ctx.lineWidth = (v.big ? 5 : 3) * sm * sp + 1;
         ctx.beginPath();
         ctx.moveTo(-cr, 0); ctx.lineTo(cr, 0);
         ctx.moveTo(0, -cr * 0.7); ctx.lineTo(0, cr * 0.7);
@@ -2231,7 +2234,9 @@
         ctx.translate(v.x, v.y - rise);
         ctx.scale(pop, pop);
         ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-        ctx.font = '900 ' + (v.heavy ? 40 : 30) + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        const dpsc = v.scale != null ? clamp(v.scale, 0.15, 1.15) : (v.heavy ? 0.85 : 0.45);
+        const dfs = Math.round((v.heavy ? 40 : 30) * (0.7 + dpsc * 0.38));
+        ctx.font = '900 ' + dfs + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(30,14,60,0.9)';
         ctx.strokeText(v.text + '%', 0, 0);
@@ -2313,74 +2318,76 @@
         const dir = v.dir >= 0 ? 1 : -1;
         const sp = 1 - k;
         const grow = easeOut(k);
+        // 技の強さに応じたサイズ倍率（軽い技は小さく、重い技は大きく）
+        const sc = v.scale != null ? clamp(v.scale, 0.4, 1.3) : (v.heavy ? 1.05 : 0.9);
         ctx.translate(v.x, v.y);
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         if (eff === 'slash') {
           for (let s = 0; s < 2; s++) {
-            const rr0 = (v.heavy ? 44 : 30) * (0.55 + grow * 0.6) + s * 14;
+            const rr0 = (v.heavy ? 44 : 30) * sc * (0.55 + grow * 0.6) + s * 14 * sc;
             ctx.save();
             ctx.rotate((dir > 0 ? -0.75 : Math.PI + 0.75) + (s ? 0.35 : 0) * dir);
             ctx.strokeStyle = hexA(s ? v.color : '#ffffff', sp * (s ? 0.85 : 0.7));
-            ctx.lineWidth = (s ? 6 : 3.5) * sp + 1;
+            ctx.lineWidth = (s ? 6 : 3.5) * sc * sp + 1;
             ctx.beginPath(); ctx.arc(0, 0, rr0, -0.85, 0.85); ctx.stroke();
             ctx.restore();
           }
         } else if (eff === 'thrust') {
-          const len = (v.heavy ? 112 : 78) * (0.55 + grow * 0.7);
-          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 8 * sp + 1;
-          ctx.beginPath(); ctx.moveTo(-dir * 24, 0); ctx.lineTo(dir * len * 0.72, 0); ctx.stroke();
-          ctx.strokeStyle = hexA('#ffffff', sp * 0.9); ctx.lineWidth = 4 * sp + 1;
-          ctx.beginPath(); ctx.moveTo(-dir * 16, 0); ctx.lineTo(dir * len, 0); ctx.stroke();
+          const len = (v.heavy ? 112 : 78) * sc * (0.55 + grow * 0.7);
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 8 * sc * sp + 1;
+          ctx.beginPath(); ctx.moveTo(-dir * 24 * sc, 0); ctx.lineTo(dir * len * 0.72, 0); ctx.stroke();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.9); ctx.lineWidth = 4 * sc * sp + 1;
+          ctx.beginPath(); ctx.moveTo(-dir * 16 * sc, 0); ctx.lineTo(dir * len, 0); ctx.stroke();
           for (let s = 0; s < 2; s++) {
             const a = (dir > 0 ? 0 : Math.PI) + (s ? 0.5 : -0.5);
-            ctx.strokeStyle = hexA(v.color, sp * 0.7); ctx.lineWidth = 2.5 * sp + 1;
-            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+            ctx.strokeStyle = hexA(v.color, sp * 0.7); ctx.lineWidth = 2.5 * sc * sp + 1;
+            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 18 * sc, Math.sin(a) * 18 * sc);
             ctx.lineTo(Math.cos(a) * len * 0.6, Math.sin(a) * len * 0.6); ctx.stroke();
           }
         } else if (eff === 'blunt') {
-          const rr0 = 10 + grow * (v.heavy ? 46 : 32);
+          const rr0 = (10 + grow * (v.heavy ? 46 : 32)) * sc;
           ctx.fillStyle = hexA(v.color, sp * 0.34);
           ctx.beginPath(); ctx.arc(0, 0, rr0, 0, TAU); ctx.fill();
-          ctx.strokeStyle = hexA('#ffffff', sp * 0.8); ctx.lineWidth = 4 * sp + 1;
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.8); ctx.lineWidth = 4 * sc * sp + 1;
           ctx.beginPath(); ctx.arc(0, 0, rr0, 0, TAU); ctx.stroke();
         } else if (eff === 'burst') {
           const nR = v.heavy ? 12 : 8;
-          const len = (v.heavy ? 74 : 52) * (0.4 + grow * 0.85);
+          const len = (v.heavy ? 74 : 52) * sc * (0.4 + grow * 0.85);
           for (let i = 0; i < nR; i++) {
             const a = i * TAU / nR + 0.2;
             ctx.strokeStyle = hexA(i % 2 ? v.color : '#ffffff', sp * 0.8);
-            ctx.lineWidth = (i % 2 ? 3.5 : 2.5) * sp + 1;
-            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+            ctx.lineWidth = (i % 2 ? 3.5 : 2.5) * sc * sp + 1;
+            ctx.beginPath(); ctx.moveTo(Math.cos(a) * 12 * sc, Math.sin(a) * 12 * sc);
             ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.stroke();
           }
         } else if (eff === 'rise') {
           for (let s = 0; s < 4; s++) {
-            const ox = (s - 1.5) * 12;
-            const hgt = (58 + (s % 2) * 26) * (0.4 + grow * 0.9);
-            const y0 = 12 - grow * 18 - (s % 2) * 10;
+            const ox = (s - 1.5) * 12 * sc;
+            const hgt = (58 + (s % 2) * 26) * sc * (0.4 + grow * 0.9);
+            const y0 = 12 * sc - grow * 18 * sc - (s % 2) * 10 * sc;
             ctx.strokeStyle = hexA(s % 2 ? v.color : '#ffffff', sp * 0.8);
-            ctx.lineWidth = 3 * sp + 1;
+            ctx.lineWidth = 3 * sc * sp + 1;
             ctx.beginPath(); ctx.moveTo(ox, y0); ctx.lineTo(ox * 0.7, y0 - hgt); ctx.stroke();
           }
         } else if (eff === 'slam') {
-          const rx = 22 + grow * (v.heavy ? 76 : 52);
-          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 4.5 * sp + 1;
-          ctx.beginPath(); ctx.ellipse(0, 14, rx, rx * 0.32, 0, 0, TAU); ctx.stroke();
-          ctx.strokeStyle = hexA('#ffffff', sp * 0.65); ctx.lineWidth = 2.5 * sp + 1;
+          const rx = (22 + grow * (v.heavy ? 76 : 52)) * sc;
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 4.5 * sc * sp + 1;
+          ctx.beginPath(); ctx.ellipse(0, 14 * sc, rx, rx * 0.32, 0, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.65); ctx.lineWidth = 2.5 * sc * sp + 1;
           for (let s = 0; s < 5; s++) {
             const a = Math.PI * (0.18 + s * 0.16);
-            const r0 = 14 + grow * 22, r1 = r0 + (v.heavy ? 44 : 28);
-            ctx.beginPath(); ctx.moveTo(-Math.cos(a) * r0, 12 + Math.sin(a) * r0 * 0.5);
-            ctx.lineTo(-Math.cos(a) * r1, 12 + Math.sin(a) * r1 * 0.5); ctx.stroke();
+            const r0 = (14 + grow * 22) * sc, r1 = r0 + (v.heavy ? 44 : 28) * sc;
+            ctx.beginPath(); ctx.moveTo(-Math.cos(a) * r0, 12 * sc + Math.sin(a) * r0 * 0.5);
+            ctx.lineTo(-Math.cos(a) * r1, 12 * sc + Math.sin(a) * r1 * 0.5); ctx.stroke();
           }
         } else if (eff === 'kick') {
           ctx.save();
           ctx.rotate(dir > 0 ? 0 : Math.PI);
-          const rr0 = 20 + grow * (v.heavy ? 38 : 26);
-          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 7 * sp + 1;
+          const rr0 = (20 + grow * (v.heavy ? 38 : 26)) * sc;
+          ctx.strokeStyle = hexA(v.color, sp * 0.85); ctx.lineWidth = 7 * sc * sp + 1;
           ctx.beginPath(); ctx.arc(0, 0, rr0, -1.05, 1.05); ctx.stroke();
-          ctx.strokeStyle = hexA('#ffffff', sp * 0.75); ctx.lineWidth = 3 * sp + 1;
+          ctx.strokeStyle = hexA('#ffffff', sp * 0.75); ctx.lineWidth = 3 * sc * sp + 1;
           ctx.beginPath(); ctx.arc(0, 0, rr0 * 0.72, -0.85, 0.85); ctx.stroke();
           ctx.restore();
         }

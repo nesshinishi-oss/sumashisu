@@ -296,37 +296,48 @@
           const ts = semiMul(sf.semi);
           const br = sf.bright || 1;
           const eff = opt.effect || 'slash';
-          N({ filter: 'lowpass', freq: (heavy ? 2200 : 3200) * br, toFreq: 220, dur: heavy ? 0.2 : 0.1, vol: heavy ? 0.42 : 0.26 });
-          T({ freq: (heavy ? 150 : 210) * ts, to: 52, dur: heavy ? 0.22 : 0.12, type: 'sine', vol: heavy ? 0.5 : 0.3 });
-          if (heavy) T({ freq: 720 * ts, to: 260, dur: 0.13, type: 'square', vol: 0.08, lowpass: 1400 });
-          if (opt.armored) T({ freq: 1250, to: 900, dur: 0.15, type: 'square', vol: 0.08, lowpass: 2500 });
+          // 技の強さ（power）に応じて音量・低音の厚み・余韻の長さを段階的に変化させる
+          const pw = opt.power != null ? Math.max(0.15, Math.min(1.15, Number(opt.power) || 0)) : (heavy ? 0.8 : 0.45);
+          const vg = 0.72 + pw * 0.38;
+          const dg = 0.8 + pw * 0.36;
+          const baseDur = heavy ? 0.2 : 0.1;
+          N({ filter: 'lowpass', freq: (heavy ? 2200 : 3200) * br * (0.88 + pw * 0.16), toFreq: 220, dur: baseDur * dg, vol: (heavy ? 0.42 : 0.26) * vg });
+          T({ freq: ((heavy ? 165 : 235) - pw * 55) * ts, to: 52, dur: (heavy ? 0.22 : 0.12) * dg, type: 'sine', vol: (heavy ? 0.5 : 0.3) * vg });
+          if (heavy) T({ freq: 720 * ts, to: 260, dur: 0.13, type: 'square', vol: 0.08 * vg, lowpass: 1400 });
+          if (opt.armored) T({ freq: 1250, to: 900, dur: 0.15, type: 'square', vol: 0.09 * vg, lowpass: 2500 });
+          // 特に強い一撃には重低音のうなりと余韻を足す
+          if (pw >= 0.9 && !opt.armored) {
+            const ex = Math.min(1, (pw - 0.7) / 0.45);
+            T({ freq: 72 * ts, to: 31, dur: 0.28, type: 'sine', vol: 0.2 * ex, delay: 0.008 });
+            N({ filter: 'lowpass', freq: 560 * br, toFreq: 90, dur: 0.24, vol: 0.15 * ex, delay: 0.01 });
+          }
           // 技の当たり方（斬撃・打撃・突き・爆発・浮上・叩きつけ・蹴り）で質感を変える
           if (eff === 'slash') {
-            N({ filter: 'bandpass', freq: 2400 * br, toFreq: 900 * ts, dur: 0.09, vol: 0.12, q: 1.6, delay: 0.004 });
+            N({ filter: 'bandpass', freq: 2400 * br, toFreq: 900 * ts, dur: 0.09 * dg, vol: 0.12 * vg, q: 1.6, delay: 0.004 });
           } else if (eff === 'thrust') {
-            T({ freq: 1280 * ts, to: 640 * ts, dur: 0.07, type: 'square', vol: 0.075, lowpass: 3200, delay: 0.004 });
-            N({ filter: 'highpass', freq: 3000 * br, dur: 0.06, vol: 0.08 });
+            T({ freq: 1280 * ts, to: 640 * ts, dur: 0.07, type: 'square', vol: 0.075 * vg, lowpass: 3200, delay: 0.004 });
+            N({ filter: 'highpass', freq: 3000 * br, dur: 0.06, vol: 0.08 * vg });
           } else if (eff === 'blunt' || eff === 'kick') {
-            T({ freq: (eff === 'kick' ? 240 : 190) * ts, to: 70 * ts, dur: 0.16, type: 'triangle', vol: 0.16, lowpass: 900 });
+            T({ freq: (eff === 'kick' ? 240 : 190) * ts, to: 70 * ts, dur: 0.16 * dg, type: 'triangle', vol: 0.16 * vg, lowpass: 900 });
           } else if (eff === 'burst') {
-            N({ filter: 'bandpass', freq: 1200 * br, toFreq: 3600 * br, dur: 0.14, vol: 0.1, q: 0.9, delay: 0.005 });
+            N({ filter: 'bandpass', freq: 1200 * br, toFreq: 3600 * br, dur: 0.14 * dg, vol: 0.1 * vg, q: 0.9, delay: 0.005 });
           } else if (eff === 'rise') {
-            N({ filter: 'bandpass', freq: 700 * br, toFreq: 2800 * br, dur: 0.16, vol: 0.1, q: 1.1, delay: 0.005 });
-            T({ freq: 260 * ts, to: 620 * ts, dur: 0.15, type: 'triangle', vol: 0.08, delay: 0.005 });
+            N({ filter: 'bandpass', freq: 700 * br, toFreq: 2800 * br, dur: 0.16 * dg, vol: 0.1 * vg, q: 1.1, delay: 0.005 });
+            T({ freq: 260 * ts, to: 620 * ts, dur: 0.15 * dg, type: 'triangle', vol: 0.08 * vg, delay: 0.005 });
           } else if (eff === 'slam') {
-            T({ freq: 86 * ts, to: 40 * ts, dur: 0.24, type: 'sine', vol: 0.26 });
-            N({ filter: 'lowpass', freq: 700 * br, toFreq: 120, dur: 0.2, vol: 0.14 });
+            T({ freq: 86 * ts, to: 40 * ts, dur: 0.24 * dg, type: 'sine', vol: 0.26 * vg });
+            N({ filter: 'lowpass', freq: 700 * br, toFreq: 120, dur: 0.2 * dg, vol: 0.14 * vg });
           }
           if (heavy && (eff === 'slash' || eff === 'blunt' || eff === 'slam')) {
-            N({ filter: 'bandpass', freq: 1600 * br, toFreq: 500 * ts, dur: 0.14, vol: 0.08, delay: 0.01 });
+            N({ filter: 'bandpass', freq: 1600 * br, toFreq: 500 * ts, dur: 0.14, vol: 0.08 * vg, delay: 0.01 });
           }
-          accentSfx(T, N, sf, 380 * ts, 0.85);
+          accentSfx(T, N, sf, 380 * ts, 0.85 * (0.72 + pw * 0.36));
           // コンボがつながるほど音階が上がる爽快音
           if (opt.combo >= 2) {
             const scale = ['C5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6', 'A6', 'C7'];
             const note = scale[Math.min(scale.length - 1, opt.combo - 2)];
-            T({ freq: hz(note), dur: 0.11, type: 'triangle', vol: 0.12, delay: 0.012 });
-            T({ freq: hz(note) * 1.5, dur: 0.08, type: 'sine', vol: 0.055, delay: 0.03 });
+            T({ freq: hz(note), dur: 0.11, type: 'triangle', vol: 0.12 * vg, delay: 0.012 });
+            T({ freq: hz(note) * 1.5, dur: 0.08, type: 'sine', vol: 0.055 * vg, delay: 0.03 });
           }
           break;
         }

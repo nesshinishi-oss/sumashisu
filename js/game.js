@@ -131,6 +131,13 @@
     if (ctx === 'j_ground' || ctx === 'j_ground_forward') return 'weak';
     return 'normal';
   }
+  // 技の強さ（ダメージ＋吹っ飛ばし）を 0.15〜1.15 の演出強度に変換する
+  // 弱い技は控えめ、大ダメージ・大ふっとばしの技ほど粒子・衝撃波・揺れが大きくなる
+  function hitPowerOf(dmg, kb) {
+    const d = clamp((dmg || 0) / 20, 0, 1);
+    const k = clamp((kb || 0) / 2200, 0, 1);
+    return clamp(0.16 + d * 0.48 + k * 0.38, 0.15, 1.15);
+  }
   // 操作感の調整値
   const MOVE = {
     groundMul: 1.12,      // 地上移動速度
@@ -1104,7 +1111,8 @@
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
           heavy: false, dir: dirSign, armored: false, kb: 0, combo: 0,
-          effect: hitEffect, theme: hitTheme
+          effect: hitEffect, theme: hitTheme,
+          power: r2(hitPowerOf(dmg, hit.bkb || 0))
         });
         return true;
       }
@@ -1118,7 +1126,8 @@
         this.emit({
           type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
           heavy: dmg >= 12, dir: dirSign, armored: true, combo: 0,
-          effect: hitEffect, theme: hitTheme
+          effect: hitEffect, theme: hitTheme,
+          power: r2(hitPowerOf(dmg, hit.bkb || 0))
         });
         return true;
       }
@@ -1191,7 +1200,8 @@
       this.emit({
         type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
         heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb),
-        combo: comboN, effect: hitEffect, theme: hitTheme
+        combo: comboN, effect: hitEffect, theme: hitTheme,
+        power: r2(hitPowerOf(dmg, kb))
       });
       if (comboN === 3 || comboN === 5 || comboN === 8 || comboN === 12) {
         this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId });
@@ -1451,7 +1461,10 @@
         dirSign: parent.dirSign
       });
       child.hitAll = true;
-      this.emit({ type: 'projBlast', c: parent.charId, kind: child.kind, x: parent.x, y: parent.y });
+      this.emit({
+        type: 'projBlast', c: parent.charId, kind: child.kind, x: parent.x, y: parent.y,
+        power: r2(hitPowerOf(child.damage, child.bkb))
+      });
       return child;
     }
 
@@ -1766,20 +1779,26 @@
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (ev.type === 'hit') {
-          this.shake = Math.max(this.shake, ev.heavy ? 13 : 6);
-          if (ev.heavy) this.flash = Math.max(this.flash, 0.12);
+          // 技の強さ: 弱い技は控えめ、大ダメージ・大ふっとばしの技ほど演出が大きくなる
+          const power = ev.power != null ? clamp(ev.power, 0.15, 1.15) : hitPowerOf(ev.dmg, ev.kb || 0);
+          this.shake = Math.max(this.shake, (ev.heavy ? 8 : 3) + power * 7);
+          if (ev.heavy) this.flash = Math.max(this.flash, 0.035 + power * 0.11);
+          else if (power >= 0.72) this.flash = Math.max(this.flash, (power - 0.6) * 0.12);
           const ch = SS.CHAR_BY_ID[ev.c];
           const col = ev.armored ? '#ffe36e' : (ch ? ch.colors.glow : '#ffffff');
           const theme = ev.theme || (ch ? ch.theme : '');
-          this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored, ev.effect || 'slash', theme);
+          this.spawnHitFx(ev.x, ev.y, col, ev.dmg, ev.dir, ev.heavy, ev.armored, ev.effect || 'slash', theme, power);
           if (ev.heavy && !ev.armored) {
-            this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: '#fff3c4', t: 0, dur: 0.3, r0: 16, r1: 88 });
+            this.vfx.push({
+              type: 'ring', x: ev.x, y: ev.y, color: '#fff3c4', t: 0,
+              dur: 0.24 + power * 0.1, r0: 14 + power * 4, r1: 48 + power * 52
+            });
           }
           // 強打・コンボ中は放射状のインパクトラインを足して手応えを強調
-          if (!ev.armored && (ev.heavy || ev.dmg >= 9 || ev.combo >= 4)) {
+          if (!ev.armored && (ev.heavy || ev.dmg >= 9 || ev.combo >= 4 || power >= 0.8)) {
             this.vfx.push({
               type: 'impact', x: ev.x, y: ev.y, color: col, dir: ev.dir || 1,
-              big: !!ev.heavy, t: 0, dur: ev.heavy ? 0.32 : 0.22
+              big: !!ev.heavy, scale: power, t: 0, dur: 0.16 + power * 0.16
             });
           }
           if (ev.combo >= 2) {
@@ -1798,13 +1817,19 @@
           const ch = SS.CHAR_BY_ID[ev.c];
           const col = ch ? ch.colors.glow : '#ffd166';
           const tf = (ch && THEME_FX[ch.theme]) || DEFAULT_THEME_FX;
-          this.shake = Math.max(this.shake, 7);
-          this.vfx.push({ type: 'ring', x: ev.x, y: ev.y, color: col, t: 0, dur: 0.3, r0: 18, r1: 118 });
-          for (let k = 0; k < 10; k++) {
-            const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 260;
+          const power = ev.power != null ? clamp(ev.power, 0.15, 1.15) : 0.55;
+          const blastN = Math.round(6 + power * 8);
+          this.shake = Math.max(this.shake, 4 + power * 5);
+          this.vfx.push({
+            type: 'ring', x: ev.x, y: ev.y, color: col, t: 0,
+            dur: 0.24 + power * 0.1, r0: 14 + power * 6, r1: 70 + power * 72
+          });
+          for (let k = 0; k < blastN; k++) {
+            const a = Math.random() * Math.PI * 2, sp = (60 + Math.random() * 250) * (0.7 + power * 0.45);
             this.particles.push({
               x: ev.x, y: ev.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
-              life: 0.3 + Math.random() * 0.35, maxLife: 0.65, size: 3 + Math.random() * 5,
+              life: (0.24 + Math.random() * 0.34) * (0.8 + power * 0.35),
+              maxLife: 0.65, size: (2.5 + Math.random() * 4.5) * (0.8 + power * 0.35),
               color: k % 2 ? col : '#fff3c4',
               gravity: tf.fx === 'puff' ? 90 : (tf.fx === 'shock' ? 380 : 220),
               shape: k % 4 === 0 ? 'spark' : (k % 2 ? tf.a : tf.b),
@@ -2032,15 +2057,21 @@
       });
     }
 
-    spawnHitFx(x, y, color, dmg, dir, heavy, armored, effect, theme) {
+    spawnHitFx(x, y, color, dmg, dir, heavy, armored, effect, theme, power) {
       const ef = HIT_EFFECT_FX[effect] || DEFAULT_HIT_EFFECT_FX;
       const tf = THEME_FX[theme] || DEFAULT_THEME_FX;
+      const pwr = power != null ? clamp(power, 0.15, 1.15) : (heavy ? 0.8 : 0.45);
+      // 強さに応じたスケール（弱い技は小さく少なく、強い技は大きく多く長く）
+      const nScale = 0.5 + pwr * 0.75;
+      const spScale = 0.7 + pwr * 0.42;
+      const szScale = 0.75 + pwr * 0.45;
+      const lfScale = 0.8 + pwr * 0.38;
       const bdir = dir >= 0 ? 1 : -1;
-      const n = Math.max(4, Math.round((heavy ? 18 : 10) * ef.n));
+      const n = Math.max(3, Math.round((heavy ? 18 : 10) * ef.n * nScale));
       const grav = ef.grav + (tf.fx === 'shock' ? 160 : (tf.fx === 'puff' || tf.fx === 'sparkle' || tf.fx === 'ripple' ? -160 : 0));
       const pow = ef.pow * (tf.fx === 'shard' || tf.fx === 'zap' ? 1.2 : (tf.fx === 'puff' || tf.fx === 'ripple' ? 0.68 : 1));
       const spread = Math.max(0.25, ef.spread * (tf.fx === 'slash' ? 0.6 : 1));
-      const lifeMul = tf.fx === 'sparkle' || tf.fx === 'puff' ? 1.45 : (tf.fx === 'zap' ? 0.85 : 1);
+      const lifeMul = (tf.fx === 'sparkle' || tf.fx === 'puff' ? 1.45 : (tf.fx === 'zap' ? 0.85 : 1)) * lfScale;
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
         let vx = Math.cos(a), vy = Math.sin(a);
@@ -2050,12 +2081,12 @@
         } else {
           vy = vy * spread;
         }
-        const sp = ((heavy ? 150 : 90) + Math.random() * (heavy ? 420 : 260)) * pow;
+        const sp = ((heavy ? 150 : 90) + Math.random() * (heavy ? 420 : 260)) * pow * spScale;
         this.particles.push({
           x: x, y: y, vx: vx * sp, vy: vy * sp + ef.bias,
           life: (0.24 + Math.random() * 0.3) * lifeMul,
-          maxLife: tf.fx === 'sparkle' || tf.fx === 'puff' ? 0.8 : 0.55,
-          size: (2.5 + Math.random() * (heavy ? 5 : 3.5)) * (tf.fx === 'puff' ? 1.25 : 1),
+          maxLife: (tf.fx === 'sparkle' || tf.fx === 'puff' ? 0.8 : 0.55) * lfScale,
+          size: (2.5 + Math.random() * (heavy ? 5 : 3.5)) * (tf.fx === 'puff' ? 1.25 : 1) * szScale,
           color: i % 4 === 0 ? '#ffffff' : color,
           gravity: grav, shape: i % 5 === 0 ? 'spark' : (i % 2 ? tf.a : tf.b),
           rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14
@@ -2064,23 +2095,26 @@
       // 技の性質（斬撃・打撃・突き・爆発・浮上・叩きつけ・蹴り）に合わせた当たり軌跡
       this.vfx.push({
         type: 'effectHit', effect: effect || 'slash', x: x, y: y, color: color, dir: bdir,
-        heavy: !!heavy, t: 0, dur: heavy ? 0.34 : 0.24
+        heavy: !!heavy, scale: 0.65 + pwr * 0.65, t: 0, dur: 0.2 + pwr * 0.16
       });
-      // テーマに応じた追加の波紋・衝撃リング
-      const rings = (ef.ring || 0) + (tf.fx === 'ripple' ? 2 : (tf.fx === 'shock' ? 1 : (tf.fx === 'burst' && heavy ? 1 : 0)));
+      // テーマに応じた追加の波紋・衝撃リング（強い技は1本多い）
+      const rings = (ef.ring || 0) + (tf.fx === 'ripple' ? 2 : (tf.fx === 'shock' ? 1 : (tf.fx === 'burst' && (heavy || pwr >= 0.9) ? 1 : 0)))
+        + (pwr >= 0.95 ? 1 : 0);
       for (let r = 0; r < rings; r++) {
         this.vfx.push({
           type: 'ring', x: x, y: y, color: r % 2 ? '#ffffff' : color,
-          t: 0, dur: 0.3 + r * 0.1, r0: 12 + r * 6, r1: (heavy ? 86 : 62) + r * 24
+          t: 0, dur: (0.26 + pwr * 0.12) + r * 0.08,
+          r0: (10 + pwr * 3) + r * 6,
+          r1: ((heavy ? 86 : 62) + r * 24) * (0.7 + pwr * 0.45)
         });
       }
       this.vfx.push({
-        type: 'hitflash', x: x, y: y, color: color, t: 0, dur: heavy ? 0.28 : 0.2,
-        size: heavy ? 58 : 38, dir: dir || 1
+        type: 'hitflash', x: x, y: y, color: color, t: 0, dur: 0.14 + pwr * 0.16,
+        size: ((heavy ? 44 : 28) + pwr * 36) * (szScale * 0.4 + 0.6), dir: dir || 1
       });
       this.vfx.push({
         type: 'dmg', x: x, y: y - 22, text: String(dmg), color: armored ? '#ffe36e' : (heavy ? '#fff3a8' : '#ffffff'),
-        t: 0, dur: 0.72, heavy: heavy, sub: armored ? 'ARMOR' : ''
+        t: 0, dur: 0.72, heavy: heavy, scale: pwr, sub: armored ? 'ARMOR' : ''
       });
     }
 
