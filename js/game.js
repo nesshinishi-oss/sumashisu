@@ -138,6 +138,13 @@
     const k = clamp((kb || 0) / 2200, 0, 1);
     return clamp(0.16 + d * 0.48 + k * 0.38, 0.15, 1.15);
   }
+  // コンボの強さ（連撃数＋累積ダメージ）を 0.15〜1.15 の演出強度に変換する
+  // 2ヒットの軽いコンボは控えめ、連撃数と合計ダメージが伸びるほど演出が派手になる
+  function comboPowerOf(count, dmg) {
+    const n = clamp(((count || 0) - 1) / 11, 0, 1);
+    const d = clamp((dmg || 0) / 90, 0, 1);
+    return clamp(0.16 + n * 0.44 + d * 0.4, 0.15, 1.15);
+  }
   // 操作感の調整値
   const MOVE = {
     groundMul: 1.12,      // 地上移動速度
@@ -1197,14 +1204,17 @@
       }
 
       const comboN = victim.comboCount || 1;
+      const comboDmg = Math.round(victim.comboDamage || 0);
+      const comboPower = r2(comboPowerOf(comboN, victim.comboDamage || 0));
       this.emit({
         type: 'hit', x: meta.x, y: meta.y, c: attacker.charId, by: attacker.id, dmg: dmg,
         heavy: kb >= 900 || dmg >= 12, dir: dirSign, armored: false, kb: Math.round(kb),
-        combo: comboN, effect: hitEffect, theme: hitTheme,
+        combo: comboN, comboDmg: comboDmg, comboPower: comboPower,
+        effect: hitEffect, theme: hitTheme,
         power: r2(hitPowerOf(dmg, kb))
       });
       if (comboN === 3 || comboN === 5 || comboN === 8 || comboN === 12) {
-        this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId });
+        this.emit({ type: 'comboBig', n: comboN, by: attacker.id, c: victim.charId, dmg: comboDmg, comboPower: comboPower });
       }
       return true;
     }
@@ -1801,17 +1811,64 @@
               big: !!ev.heavy, scale: power, t: 0, dur: 0.16 + power * 0.16
             });
           }
-          if (ev.combo >= 2) {
+          // コンボの強さ: 連撃数と累積ダメージに応じてテロップ・粒子・波紋・揺れを強める
+          const comboN = ev.combo || 0;
+          const comboDmg = ev.comboDmg != null ? ev.comboDmg : (ev.dmg || 0);
+          const comboPw = ev.comboPower != null ? clamp(ev.comboPower, 0.15, 1.15) : comboPowerOf(comboN, comboDmg);
+          if (comboN >= 2) {
             this.vfx.push({
-              type: 'combo', x: ev.x, y: ev.y - 72 - Math.min(26, (ev.combo - 2) * 5), n: ev.combo, color: col,
-              t: 0, dur: 0.62
+              type: 'combo', x: ev.x, y: ev.y - 72 - Math.min(26, (comboN - 2) * 5), n: comboN, dmg: comboDmg,
+              power: comboPw, color: col, t: 0, dur: 0.5 + comboPw * 0.36
             });
+            const tf = THEME_FX[theme] || DEFAULT_THEME_FX;
+            const cpN = Math.max(2, Math.round(2 + comboPw * 7));
+            for (let ci = 0; ci < cpN; ci++) {
+              const ca = Math.random() * Math.PI * 2;
+              const csp = (60 + Math.random() * 130) * (0.65 + comboPw * 0.65);
+              this.particles.push({
+                x: ev.x, y: ev.y, vx: Math.cos(ca) * csp, vy: Math.sin(ca) * csp - 30,
+                life: (0.24 + Math.random() * 0.24) * (0.75 + comboPw * 0.45),
+                maxLife: 0.55 * (0.8 + comboPw * 0.38),
+                size: (2 + Math.random() * 2.6) * (0.7 + comboPw * 0.5),
+                color: ci % 3 === 0 ? '#ffffff' : col,
+                gravity: -40, shape: ci % 4 === 0 ? 'spark' : (ci % 2 ? tf.a : tf.b),
+                rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12
+              });
+            }
+            if (comboPw >= 0.55) {
+              this.vfx.push({
+                type: 'ring', x: ev.x, y: ev.y, color: col, t: 0,
+                dur: 0.22 + comboPw * 0.14, r0: 10 + comboPw * 6, r1: 44 + comboPw * 58
+              });
+              this.shake = Math.max(this.shake, comboPw * 7);
+            }
+            if (comboPw >= 0.72) this.flash = Math.max(this.flash, (comboPw - 0.55) * 0.14);
           }
-          // コンボの節目は画面全体で盛り上げる
-          if (ev.combo === 3 || ev.combo === 5 || ev.combo === 8 || ev.combo === 12) {
-            this.vfx.push({ type: 'comboBig', n: ev.combo, color: col, t: 0, dur: 1.05 });
-            this.flash = Math.max(this.flash, 0.08);
-            this.shake = Math.max(this.shake, ev.combo >= 8 ? 10 : 7);
+          // コンボの節目は画面全体で盛り上げる（強さに応じて規模と時間が伸びる）
+          if (comboN === 3 || comboN === 5 || comboN === 8 || comboN === 12) {
+            this.vfx.push({
+              type: 'comboBig', n: comboN, dmg: comboDmg, power: comboPw, color: col, t: 0,
+              dur: 0.86 + comboPw * 0.38
+            });
+            this.flash = Math.max(this.flash, 0.04 + comboPw * 0.1);
+            this.shake = Math.max(this.shake, 5 + comboPw * 7);
+            this.vfx.push({
+              type: 'ring', x: W * 0.5, y: 218, color: col, t: 0,
+              dur: 0.3 + comboPw * 0.18, r0: 26 + comboPw * 12, r1: 130 + comboPw * 130
+            });
+            const bN = Math.round(6 + comboPw * 10);
+            for (let bi = 0; bi < bN; bi++) {
+              const ba = Math.random() * Math.PI * 2;
+              const bsp = (90 + Math.random() * 190) * (0.6 + comboPw * 0.7);
+              this.particles.push({
+                x: W * 0.5, y: 218, vx: Math.cos(ba) * bsp, vy: Math.sin(ba) * bsp * 0.6 - 40,
+                life: 0.36 + Math.random() * 0.36, maxLife: 0.72,
+                size: (2.4 + Math.random() * 3.4) * (0.7 + comboPw * 0.5),
+                color: bi % 3 === 0 ? '#ffffff' : (bi % 2 ? col : '#ffe36e'),
+                gravity: 120, shape: bi % 4 === 0 ? 'star' : (bi % 2 ? 'spark' : 'confetti'),
+                rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10
+              });
+            }
           }
         } else if (ev.type === 'projBlast') {
           const ch = SS.CHAR_BY_ID[ev.c];
@@ -2365,4 +2422,5 @@
   SS.FEVER = FEVER;
   SS.THEME_FX = THEME_FX;
   SS.HIT_EFFECT_FX = HIT_EFFECT_FX;
+  SS.comboPowerOf = comboPowerOf;
 })(typeof window !== 'undefined' ? window : globalThis);

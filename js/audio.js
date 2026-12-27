@@ -26,6 +26,12 @@
     return hashStr((opt.c || '') + '|' + (opt.key || '') + '|' + (opt.pose || '') + '|' + (opt.kind || ''));
   }
   function semiMul(semi) { return Math.pow(2, semi / 12); }
+  // コンボの強さ（連撃数＋累積ダメージ）の演出強度（game.js と同じ式）
+  function comboPowerOf(count, dmg) {
+    const n = Math.max(0, Math.min(1, ((count || 0) - 1) / 11));
+    const d = Math.max(0, Math.min(1, (dmg || 0) / 90));
+    return Math.max(0.15, Math.min(1.15, 0.16 + n * 0.44 + d * 0.4));
+  }
 
   // キャラクター属性（theme）ごとの効果音パレット
   // semi: 基準ピッチの移調（半音） / bright: ノイズ帯域の倍率 / accent: 属性らしい装飾音の種類
@@ -332,12 +338,18 @@
             N({ filter: 'bandpass', freq: 1600 * br, toFreq: 500 * ts, dur: 0.14, vol: 0.08 * vg, delay: 0.01 });
           }
           accentSfx(T, N, sf, 380 * ts, 0.85 * (0.72 + pw * 0.36));
-          // コンボがつながるほど音階が上がる爽快音
+          // コンボがつながるほど音階が上がり、コンボが強いほど音が厚く華やかになる
           if (opt.combo >= 2) {
+            const cp = opt.comboPower != null ? Math.max(0.15, Math.min(1.15, Number(opt.comboPower) || 0))
+              : comboPowerOf(opt.combo, opt.comboDmg || 0);
+            const cg = 0.78 + cp * 0.5;
             const scale = ['C5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6', 'A6', 'C7'];
             const note = scale[Math.min(scale.length - 1, opt.combo - 2)];
-            T({ freq: hz(note), dur: 0.11, type: 'triangle', vol: 0.12 * vg, delay: 0.012 });
-            T({ freq: hz(note) * 1.5, dur: 0.08, type: 'sine', vol: 0.055 * vg, delay: 0.03 });
+            T({ freq: hz(note), dur: 0.1 + cp * 0.06, type: 'triangle', vol: 0.12 * vg * cg, delay: 0.012 });
+            T({ freq: hz(note) * 1.5, dur: 0.08 + cp * 0.04, type: 'sine', vol: 0.055 * vg * cg, delay: 0.03 });
+            if (cp >= 0.45) T({ freq: hz(note) * 2, dur: 0.08 + cp * 0.04, type: 'sine', vol: 0.05 * vg * cg, delay: 0.045 });
+            if (cp >= 0.72) N({ filter: 'highpass', freq: 4200, dur: 0.12 + cp * 0.06, vol: 0.045 * cg, delay: 0.02 });
+            if (cp >= 0.9) T({ freq: hz(note) * 0.5, dur: 0.16, type: 'triangle', vol: 0.08 * vg, delay: 0.015 });
           }
           break;
         }
@@ -431,13 +443,28 @@
           break;
         case 'comboBig': {
           const n = opt.n || 3;
+          // コンボの強さに応じて音量・余韻・和音・煌めきを増やす
+          const cp = opt.power != null ? Math.max(0.15, Math.min(1.15, Number(opt.power) || 0))
+            : (n >= 12 ? 1 : (n >= 8 ? 0.75 : (n >= 5 ? 0.5 : 0.32)));
+          const cg = 0.75 + cp * 0.5;
           const seq = n >= 12 ? ['C5', 'E5', 'G5', 'B5', 'D6', 'E6', 'G6']
             : (n >= 8 ? ['C5', 'E5', 'G5', 'B5', 'E6']
               : (n >= 5 ? ['C5', 'E5', 'G5', 'C6'] : ['E5', 'G5', 'C6']));
+          const step = 0.04 + cp * 0.012;
           for (let i = 0; i < seq.length; i++) {
-            T({ freq: hz(seq[i]), dur: 0.14, type: 'triangle', vol: 0.11, delay: i * 0.045 });
+            T({ freq: hz(seq[i]), dur: 0.12 + cp * 0.05, type: 'triangle', vol: 0.11 * cg, delay: i * step });
           }
-          N({ filter: 'highpass', freq: 5200, dur: 0.2, vol: 0.07, delay: 0.02 });
+          N({ filter: 'highpass', freq: 5200, dur: 0.16 + cp * 0.12, vol: 0.07 * cg, delay: 0.02 });
+          T({ freq: hz('C4'), dur: 0.16 + cp * 0.1, type: 'sine', vol: 0.09 * cg, delay: 0.01 });
+          if (cp >= 0.55) T({ freq: hz(seq[seq.length - 1]) * 2, dur: 0.16 + cp * 0.08, type: 'sine', vol: 0.06 * cg, delay: step * (seq.length - 1) + 0.03 });
+          if (cp >= 0.72) {
+            T({ freq: hz('C6'), dur: 0.22 + cp * 0.1, type: 'sawtooth', vol: 0.05 * cg, lowpass: 4400, delay: 0.02 });
+            N({ filter: 'bandpass', freq: 3400, dur: 0.22 + cp * 0.1, vol: 0.07 * cg, q: 1.1, delay: 0.05 });
+          }
+          if (cp >= 0.9) {
+            T({ freq: hz('G6'), dur: 0.34, type: 'triangle', vol: 0.07 * cg, delay: 0.06 });
+            N({ filter: 'highpass', freq: 6200, dur: 0.3, vol: 0.06 * cg, delay: 0.09 });
+          }
           break;
         }
         case 'lastStock':

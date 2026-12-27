@@ -527,7 +527,7 @@
       case 'armor': A.sfx('armor', { c: ev.c, key: ev.key }); break;
       case 'clash': A.sfx('clash'); break;
       case 'starBlock': A.sfx('starBlock'); break;
-      case 'comboBig': A.sfx('comboBig', { n: ev.n }); break;
+      case 'comboBig': A.sfx('comboBig', { n: ev.n, power: ev.comboPower }); break;
       case 'lastStock': A.sfx('lastStock'); break;
       case 'fever': A.sfx('fever'); break;
       case 'itemWarn': A.sfx('itemWarn'); break;
@@ -540,7 +540,7 @@
       case 'projStick': A.sfx('land'); break;
       case 'land': if (!ev.quiet) A.sfx('land'); break;
       case 'hit':
-        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1, effect: ev.effect, theme: ev.theme, c: ev.c, power: ev.power });
+        A.sfx('hit', { heavy: ev.heavy, armored: ev.armored, combo: ev.combo || 1, comboDmg: ev.comboDmg, comboPower: ev.comboPower, effect: ev.effect, theme: ev.theme, c: ev.c, power: ev.power });
         if (ev.by != null && ev.by >= 0) state.dealt[ev.by] = (state.dealt[ev.by] || 0) + (ev.dmg || 0);
         break;
       case 'ko': A.sfx('ko'); break;
@@ -1301,7 +1301,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222w');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222x');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();

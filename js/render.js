@@ -377,7 +377,8 @@
           }
         } else if (v.type === 'comboBig') {
           const k = clamp(v.t / v.dur, 0, 1);
-          const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * 0.022;
+          const cp = v.power != null ? clamp(v.power, 0.15, 1.15) : ((v.n || 3) >= 8 ? 0.8 : 0.42);
+          const z = 1 + Math.sin(Math.min(1, k * 2.2) * Math.PI) * (0.014 + cp * 0.02);
           if (z > zoom + 0.0005) {
             zoom = z; zx = W / 2; zy = H * 0.46;
           }
@@ -2246,29 +2247,43 @@
           ctx.lineWidth = 4; ctx.strokeText(v.sub, 0, -26); ctx.fillStyle = v.color; ctx.fillText(v.sub, 0, -26);
         }
       } else if (v.type === 'combo') {
+        // コンボの強さに応じて文字サイズ・星の数・色・表示時間を変える
+        const cp = v.power != null ? clamp(v.power, 0.15, 1.15) : clamp(0.2 + ((v.n || 2) - 2) * 0.08, 0.2, 1);
         const pop = k < 0.22 ? easeOutBack(k / 0.22) : 1;
-        const rise = easeOut(k) * 30;
+        const rise = easeOut(k) * (26 + cp * 12);
         const fade = k > 0.68 ? (1 - k) / 0.32 : 1;
         ctx.translate(v.x, v.y - rise);
         ctx.scale(pop, pop);
         ctx.rotate(-0.06);
         ctx.globalAlpha = fade;
-        const size = 26 + Math.min(12, (v.n || 2) * 1.2);
-        ctx.font = '900 ' + Math.round(size) + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        const baseSize = 24 + Math.min(14, (v.n || 2) * 1.1);
+        const size = Math.round(baseSize * (0.72 + cp * 0.48));
+        ctx.font = '900 ' + size + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         const txt = v.n + ' HIT!';
-        ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(24,10,58,0.92)';
+        ctx.lineWidth = 7 + cp * 3; ctx.strokeStyle = 'rgba(24,10,58,0.92)';
         ctx.strokeText(txt, 0, 0);
         const cg = ctx.createLinearGradient(-60, -18, 60, 18);
-        cg.addColorStop(0, '#fff6c9'); cg.addColorStop(0.5, '#ffd166'); cg.addColorStop(1, '#ff7a9c');
+        cg.addColorStop(0, '#fff6c9');
+        cg.addColorStop(0.5, cp >= 0.75 ? '#ffb347' : '#ffd166');
+        cg.addColorStop(1, cp >= 0.95 ? '#ff5c8a' : '#ff7a9c');
         ctx.fillStyle = cg; ctx.fillText(txt, 0, 0);
+        if (v.dmg != null && v.dmg > 0) {
+          ctx.font = '800 ' + Math.round(14 + cp * 4) + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+          ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(24,10,58,0.88)';
+          const dtxt = Math.round(v.dmg) + '%';
+          ctx.strokeText(dtxt, 0, size * 0.78 + 8);
+          ctx.fillStyle = '#fff3d6'; ctx.fillText(dtxt, 0, size * 0.78 + 8);
+        }
         ctx.globalCompositeOperation = 'lighter';
         const sp = 1 - k;
-        for (let i = 0; i < 4; i++) {
-          const a = i * Math.PI / 2 + 0.6 + k * 1.2;
-          const d = 34 + easeOut(k) * 34;
-          starPath(ctx, Math.cos(a) * d, Math.sin(a) * d, 5 * sp + 1.5, 2, 4, a);
-          ctx.fillStyle = hexA('#fff6c9', sp * 0.9); ctx.fill();
+        const starN = 4 + Math.round(cp * 4);
+        for (let i = 0; i < starN; i++) {
+          const a = i * TAU / starN + 0.6 + k * 1.2;
+          const d = (30 + cp * 14) + easeOut(k) * (30 + cp * 20);
+          const ss = (4.5 + cp * 1.5) * sp + 1.5;
+          starPath(ctx, Math.cos(a) * d, Math.sin(a) * d, ss, 2, 4, a);
+          ctx.fillStyle = hexA(cp >= 0.8 ? '#ffe36e' : '#fff6c9', sp * 0.9); ctx.fill();
         }
       } else if (v.type === 'clash') {
         // 攻撃同士がぶつかったときの「CLASH!!」演出
@@ -2401,12 +2416,16 @@
         ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, TAU); ctx.stroke();
       } else if (v.type === 'comboBig') {
         // コンボの節目（3/5/8/12 HIT）を画面いっぱいに祝うバナー
+        // コンボの強さ（連撃数＋累積ダメージ）に応じて光・放射・帯・文字が大きくなる
         const cx = W * 0.5, cy = 218;
         const n = v.n || 3;
+        const cp = v.power != null ? clamp(v.power, 0.15, 1.15)
+          : (n >= 12 ? 1 : (n >= 8 ? 0.75 : (n >= 5 ? 0.5 : 0.32)));
         const enter = clamp(k / 0.16, 0, 1);
         const sc = 0.72 + easeOutBack(enter) * 0.42;
         const fade = k > 0.72 ? clamp((1 - k) / 0.28, 0, 1) : 1;
-        const hot = n >= 8;
+        const hot = n >= 8 || cp >= 0.68;
+        const ultra = cp >= 0.9;
         const col = v.color || '#ffe36e';
         ctx.save();
         ctx.translate(cx, cy);
@@ -2415,16 +2434,19 @@
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const pulse = 0.6 + 0.4 * Math.sin(Math.min(1, k * 2.0) * Math.PI);
-        const rg = ctx.createRadialGradient(0, 0, 12, 0, 0, 320);
-        rg.addColorStop(0, hexA(col, 0.42 * pulse));
-        rg.addColorStop(0.55, hexA(hot ? '#ff7a9c' : '#ffe36e', 0.16 * pulse));
+        const glowR = 250 + cp * 110;
+        const rg = ctx.createRadialGradient(0, 0, 12, 0, 0, glowR);
+        rg.addColorStop(0, hexA(col, (0.32 + cp * 0.18) * pulse));
+        rg.addColorStop(0.55, hexA(ultra ? '#ff8fab' : (hot ? '#ff7a9c' : '#ffe36e'), (0.12 + cp * 0.1) * pulse));
         rg.addColorStop(1, hexA(col, 0));
-        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 320, 0, TAU); ctx.fill();
-        for (let i = 0; i < 22; i++) {
-          const a = i * TAU / 22 + k * 0.9;
-          const r0 = 105 + k * 60, r1 = r0 + 90 + (i % 2) * 70;
-          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : col, (1 - k) * 0.5);
-          ctx.lineWidth = (i % 2 ? 3 : 5) * (1 - k * 0.5);
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, glowR, 0, TAU); ctx.fill();
+        const rayN = Math.round(12 + cp * 16);
+        for (let i = 0; i < rayN; i++) {
+          const a = i * TAU / rayN + k * 0.9;
+          const r0 = 100 + cp * 14 + k * (50 + cp * 20);
+          const r1 = r0 + 70 + cp * 50 + (i % 2) * 60;
+          ctx.strokeStyle = hexA(i % 2 ? '#ffffff' : col, (1 - k) * (0.4 + cp * 0.25));
+          ctx.lineWidth = (i % 2 ? 2.5 : 4) * (0.8 + cp * 0.5) * (1 - k * 0.5);
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.55);
@@ -2433,42 +2455,48 @@
         }
         ctx.restore();
         // 斜めの帯
-        const bandW = easeOut(enter) * 560;
+        const bandW = easeOut(enter) * (490 + cp * 210);
         ctx.save();
         ctx.rotate(-0.05);
         const bg = ctx.createLinearGradient(-bandW, 0, bandW, 0);
+        const bandA = 0.48 + cp * 0.16;
         bg.addColorStop(0, 'rgba(20,10,54,0)');
-        bg.addColorStop(0.2, 'rgba(20,10,54,0.58)');
-        bg.addColorStop(0.8, 'rgba(20,10,54,0.58)');
+        bg.addColorStop(0.2, 'rgba(20,10,54,' + bandA.toFixed(3) + ')');
+        bg.addColorStop(0.8, 'rgba(20,10,54,' + bandA.toFixed(3) + ')');
         bg.addColorStop(1, 'rgba(20,10,54,0)');
         ctx.fillStyle = bg;
-        ctx.fillRect(-bandW, -52, bandW * 2, 104);
+        const bandH = 46 + cp * 18;
+        ctx.fillRect(-bandW, -bandH, bandW * 2, bandH * 2);
         ctx.restore();
         // 本体テキスト
         ctx.save();
         ctx.scale(sc, sc);
         ctx.rotate(-0.05);
-        ctx.font = '900 ' + (hot ? 84 : 68) + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        const bigFs = Math.round((hot ? 80 : 64) * (0.82 + cp * 0.28));
+        ctx.font = '900 ' + bigFs + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         const txt = n + ' HIT' + (hot ? '!!' : '!');
-        ctx.lineWidth = 16; ctx.strokeStyle = 'rgba(22,8,56,0.94)';
+        ctx.lineWidth = 14 + cp * 4; ctx.strokeStyle = 'rgba(22,8,56,0.94)';
         ctx.strokeText(txt, 0, 0);
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.45)';
         ctx.strokeText(txt, 0, 0);
         const tg = ctx.createLinearGradient(-140, -40, 140, 40);
-        if (hot) { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.4, '#ffe36e'); tg.addColorStop(0.75, '#ff8fab'); tg.addColorStop(1, '#b6a6ff'); }
+        if (ultra) { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.3, '#ffe36e'); tg.addColorStop(0.55, '#ff8fab'); tg.addColorStop(0.8, '#b6a6ff'); tg.addColorStop(1, '#8ef3ff'); }
+        else if (hot) { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.4, '#ffe36e'); tg.addColorStop(0.75, '#ff8fab'); tg.addColorStop(1, '#b6a6ff'); }
         else { tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.5, '#ffe36e'); tg.addColorStop(1, '#ffb86b'); }
         ctx.fillStyle = tg; ctx.fillText(txt, 0, 0);
         ctx.restore();
-        // サブテキスト
+        // サブテキスト（合計ダメージも表示）
         ctx.save();
         ctx.rotate(-0.05);
-        ctx.font = '900 20px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
+        const subFs = Math.round(18 + cp * 5);
+        ctx.font = '900 ' + subFs + 'px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-        const sub = hot ? '大コンボ!! 会場が沸く' : 'コンボ!!';
+        let sub = hot ? '大コンボ!! 会場が沸く' : 'コンボ!!';
+        if (v.dmg != null && v.dmg > 0) sub += '  合計 ' + Math.round(v.dmg) + '%';
         ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(22,8,56,0.9)';
         ctx.strokeText(sub, 0, 62);
-        ctx.fillStyle = hot ? '#ffd6e0' : '#fff3d6'; ctx.fillText(sub, 0, 62);
+        ctx.fillStyle = ultra ? '#ffffff' : (hot ? '#ffd6e0' : '#fff3d6'); ctx.fillText(sub, 0, 62);
         ctx.restore();
         ctx.restore();
       } else if (v.type === 'lastStock') {
@@ -3135,22 +3163,31 @@
       ctx.fillStyle = dmgCol; ctx.fillText('%', side === 0 ? tw - 46 : -(tw - 46), 12);
       ctx.restore();
 
-      // コンボ表示
+      // コンボ表示（コンボの強さで文字サイズ・色・揺らぎが変わる）
       if (f.comboCount >= 2 && f.comboTimer > 0 && !f.dead) {
+        const cpow = SS.comboPowerOf ? SS.comboPowerOf(f.comboCount, f.comboDamage) : 0.5;
         const cy = y + h + 12 + hudShift + ((f.star > 0 || f.power > 0 || f.haste > 0) ? 25 : 0);
         const ax = side === 0 ? x + 14 : x + w - 14;
+        ctx.save();
         ctx.textAlign = side === 0 ? 'left' : 'right';
-        ctx.font = '900 22px "M PLUS Rounded 1c", sans-serif';
+        const cfs = Math.round(20 + cpow * 8);
+        ctx.font = '900 ' + cfs + 'px "M PLUS Rounded 1c", sans-serif';
         const ct = f.comboCount + ' HIT!';
-        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,10,44,0.85)';
+        ctx.lineWidth = 6 + cpow * 2; ctx.strokeStyle = 'rgba(20,10,44,0.85)';
         ctx.strokeText(ct, ax, cy + 12);
         const cg = ctx.createLinearGradient(ax - 60, 0, ax + 120, 0);
-        cg.addColorStop(0, '#ffe36e'); cg.addColorStop(1, '#ff7a9c');
+        if (cpow >= 0.8) {
+          cg.addColorStop(0, '#fff6c9'); cg.addColorStop(0.45, '#ffb347'); cg.addColorStop(1, '#ff5c8a');
+        } else {
+          cg.addColorStop(0, '#ffe36e'); cg.addColorStop(1, '#ff7a9c');
+        }
         ctx.fillStyle = cg; ctx.fillText(ct, ax, cy + 12);
-        ctx.font = '800 14px "M PLUS Rounded 1c", sans-serif';
-        ctx.fillStyle = '#fff3d6';
-        ctx.strokeText(Math.round(f.comboDamage) + '%', ax + (side === 0 ? 88 : -88), cy + 14);
-        ctx.fillText(Math.round(f.comboDamage) + '%', ax + (side === 0 ? 88 : -88), cy + 14);
+        ctx.font = '800 ' + Math.round(13 + cpow * 4) + 'px "M PLUS Rounded 1c", sans-serif';
+        ctx.fillStyle = cpow >= 0.9 ? '#ffffff' : '#fff3d6';
+        const cdx = side === 0 ? 88 + cpow * 14 : -(88 + cpow * 14);
+        ctx.strokeText(Math.round(f.comboDamage) + '%', ax + cdx, cy + 14);
+        ctx.fillText(Math.round(f.comboDamage) + '%', ax + cdx, cy + 14);
+        ctx.restore();
       } else if (lastStockNow) {
         // 残り1機の緊迫感を出す点滅表示
         const cy = y + h + 22;
