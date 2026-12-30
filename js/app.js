@@ -42,7 +42,6 @@
   let acc = 0, lastNow = 0, lastRaf = 0, lastNetText = 0;
   let backdropDirty = true;
   let lastBackdropCheck = 0;
-  let lastResultCheck = 0;
   let frameMsEma = 16, qualityTimer = 0, qualityNotified = false, lastErrorKey = '';
   let rafEma = 16.7, lastFrameAt = 0;
 
@@ -1070,7 +1069,9 @@
   function drawBackdrop(t) {
     const c = $('backdrop');
     if (!c) return;
-    const ctx = c._ctx || (c._ctx = c.getContext('2d'));
+    // 背景キャンバスは更新が稀で、表示消失の確認に getImageData を使うため
+    // ソフトウェア描画（willReadFrequently）にして GPU 読み戻しを避ける
+    const ctx = c._ctx || (c._ctx = c.getContext('2d', { willReadFrequently: true }));
     if (!ctx) return;
     const w = bgInfo.w, h = bgInfo.h, dpr = bgInfo.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1142,16 +1143,13 @@
     // リサイズやタブ復帰でキャンバスが消えても真っ暗にならないよう描き直す。
     if (state.screen === 'result') {
       if (!state.game || !state.renderer) return;
-      let need = backdropDirty || state.renderer.needsRedraw;
-      if (!need && now - lastResultCheck > 1500) {
-        lastResultCheck = now;
-        if (!canvasHasContent($('game-canvas'))) need = true;
-      }
+      // 定期 getImageData は GPU 読み戻しで重くなるため行わない。
+      // リサイズ・タブ復帰・フォーカス時は redrawNow() で needsRedraw が立つ。
+      const need = backdropDirty || state.renderer.needsRedraw;
       if (need) {
         try {
           state.renderer.render(state.game, t, { pov: state.pov, online: state.mode === 'online', hud: true });
           backdropDirty = false;
-          lastResultCheck = now;
         } catch (e) {
           backdropDirty = true;
           throw e;
@@ -1236,13 +1234,17 @@
   }
 
   // 背景タブ等で requestAnimationFrame が止まっても、
-  // オンライン対戦（特にホスト）が進行できるようにする補助タイマー
+  // オンライン対戦（特にホスト）が進行できるようにする補助タイマー。
+  // 可視タブで rAF が動いている間は何もしない。重いフレームの最中に
+  // タイマー側から simulate / drawFrame を重ねると、描画が多重実行されて
+  // 雪だるま式に重くなる（画面が固まる）ため、描画は rAF に一本化する。
   function watchdog() {
     const now = performance.now();
-    if (now - lastRaf < 300) return;
+    const hidden = !!(doc && doc.hidden);
+    if (!hidden && now - lastRaf < 1000) return;
     if (state.screen !== 'battle' || !state.game || state.paused) return;
     try { simulate(now, true); } catch (e) { reportRuntimeError(e, 'ゲーム更新'); }
-    try { drawFrame(now); } catch (e) { reportRuntimeError(e, '描画'); }
+    // 非表示タブでは画面が見えないので描画しない（オンラインの進行だけ維持）
   }
 
   /* =========================================================
@@ -1301,7 +1303,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222y');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261222z');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
