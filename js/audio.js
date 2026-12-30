@@ -586,7 +586,8 @@
     _schedule: function () {
       if (!this.ctx || !this.bgmMode || this.muted) return;
       const mode = this.bgmMode;
-      const bpm = mode === 'battle' ? 142 : 108;
+      // 疾走感は残しつつ、落ち着いて華やかに聴こえるテンポ感
+      const bpm = mode === 'battle' ? 128 : 100;
       const stepDur = 60 / bpm / 4;
       let guard = 0;
       while (this.nextStepTime < this.ctx.currentTime + 0.18 && guard < 12) {
@@ -598,24 +599,48 @@
       if (this.nextStepTime < this.ctx.currentTime - 0.4) this.nextStepTime = this.ctx.currentTime + 0.05;
     },
 
-    _mtone: function (freq, t, dur, type, vol, slideTo) {
+    _mtone: function (freq, t, dur, type, vol, slideTo, opts) {
       const c = this.ctx;
+      const o = opts || {};
       const osc = c.createOscillator(), g = c.createGain();
       osc.type = type || 'triangle';
       osc.frequency.setValueAtTime(freq, t);
       if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      const atk = o.attack || 0.012;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(g); g.connect(this.musicGain);
-      osc.start(t); osc.stop(t + dur + 0.04);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + atk);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, atk + 0.01));
+      let node = osc;
+      if (o.lowpass) {
+        const f = c.createBiquadFilter();
+        f.type = 'lowpass'; f.frequency.value = o.lowpass; f.Q.value = 0.7;
+        osc.connect(f); node = f;
+      }
+      node.connect(g); g.connect(this.musicGain);
+      osc.start(t); osc.stop(t + Math.max(dur, atk) + 0.05);
     },
 
-    _mnoise: function (t, dur, vol, freq, type) {
+    // ゆっくり立ち上がって余韻を残すパッド音（和音をやわらかく包む）
+    _mpad: function (freq, t, dur, type, vol, attack) {
+      const c = this.ctx;
+      const osc = c.createOscillator(), g = c.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      const atk = Math.max(0.02, Math.min(attack || 0.22, dur * 0.45));
+      const v = Math.max(0.0002, vol);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(v, t + atk);
+      g.gain.setValueAtTime(v, t + Math.max(atk, dur * 0.62));
+      g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g); g.connect(this.musicGain);
+      osc.start(t); osc.stop(t + dur + 0.05);
+    },
+
+    _mnoise: function (t, dur, vol, freq, type, q) {
       const c = this.ctx;
       if (!this.noiseBuf) return;
       const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
-      const f = c.createBiquadFilter(); f.type = type || 'highpass'; f.frequency.value = freq || 5000;
+      const f = c.createBiquadFilter(); f.type = type || 'highpass'; f.frequency.value = freq || 5000; f.Q.value = q || 0.9;
       const g = c.createGain();
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.005);
@@ -626,72 +651,123 @@
 
     _scheduleStep: function (step, t, stepDur, mode) {
       if (mode === 'menu') {
-        // 穏やかなループ（Am7 → Fmaj7 → Cmaj7 → G6）
-        const chords = [['A3', 'C4', 'E4', 'G4'], ['F3', 'A3', 'C4', 'E4'], ['C3', 'E3', 'G3', 'B3'], ['G3', 'B3', 'D4', 'E4']];
+        // きらめく幻想曲ループ（Fmaj9 → G6/9 → Em7 → Am9）
+        const chords = [
+          ['F4', 'A4', 'C5', 'E5', 'G5'],
+          ['G4', 'B4', 'D5', 'E5', 'A5'],
+          ['E4', 'G4', 'B4', 'D5', 'G5'],
+          ['A4', 'C5', 'E5', 'G5', 'B5']
+        ];
+        const basses = ['F2', 'G2', 'E2', 'A2'];
         const bar = Math.floor(step / 16) % 4;
         const s = step % 16;
         const ch = chords[bar];
-        if (s === 0 || s === 8) {
-          this._mtone(hz(ch[0]) / 2, t, stepDur * 7, 'triangle', 0.11);
-          ch.forEach((n, i) => this._mtone(hz(n), t, stepDur * 14, 'sine', 0.035, null));
+        if (s === 0) {
+          // やわらかなパッド和音と丸いベース
+          for (let i = 0; i < ch.length; i++) {
+            this._mpad(hz(ch[i]) / (i === 0 ? 2 : 1), t, stepDur * 15.5, i === 0 ? 'triangle' : 'sine', i === 0 ? 0.03 : 0.024, 0.26);
+          }
+          this._mpad(hz(basses[bar]), t, stepDur * 14, 'sine', 0.065, 0.12);
         }
-        const pat = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 2];
-        if (s % 2 === 0) this._mtone(hz(ch[pat[s]]) * 2, t, stepDur * 1.8, 'triangle', 0.055);
-        if (s === 0) this._mtone(hz(ch[0]) / 2, t, stepDur * 10, 'sine', 0.065);
-        if (s === 4 || s === 12) this._mnoise(t, 0.04, 0.025, 6500, 'highpass');
-        if (s === 2 || s === 10) this._mnoise(t, 0.025, 0.014, 7500, 'highpass');
-        if (s === 8) this._mtone(hz(ch[2]) * 2, t, stepDur * 3.2, 'sine', 0.028, null);
+        if (s === 8) this._mtone(hz(basses[bar]), t, stepDur * 6, 'sine', 0.04, null, { attack: 0.04 });
+        // ハープ風のアルペジオ
+        const pat = [0, 2, 1, 3, 2, 4, 3, 2, 0, 2, 1, 3, 4, 3, 2, 1];
+        const pidx = pat[s];
+        const note = hz(ch[pidx]) * (s % 8 === 0 ? 2 : 1);
+        this._mtone(note, t, stepDur * (s % 4 === 0 ? 3.2 : 1.8), s % 4 === 0 ? 'triangle' : 'sine', s % 4 === 0 ? 0.04 : 0.028, null, { lowpass: 4200 });
+        // オルゴールのきらめき
+        if (s === 2 || s === 6 || s === 10 || s === 14) {
+          this._mtone(hz(ch[(s / 2 + bar) % ch.length]) * 2, t, stepDur * 2.4, 'sine', 0.016, null, { attack: 0.006 });
+        }
+        if (s === 0) this._mtone(hz(ch[ch.length - 1]) * 2, t + stepDur * 0.5, stepDur * 5, 'sine', 0.018, null, { attack: 0.02 });
+        // やさしいパーカッション
+        if (s === 4 || s === 12) this._mnoise(t, 0.035, 0.011, 6500, 'highpass');
+        if (s === 2 || s === 10) this._mnoise(t, 0.022, 0.006, 7800, 'highpass');
         return;
       }
-      // バトル：Am → F → C → G の疾走感あるループ
-      const roots = [['A2', 'A3'], ['F2', 'F3'], ['C3', 'C4'], ['G2', 'G3']];
-      const chords = [['A4', 'C5', 'E5'], ['F4', 'A4', 'C5'], ['E4', 'G4', 'C5'], ['D4', 'G4', 'B4']];
+      // バトル：明るく華やかなロイヤルロード進行（Fmaj9 → G6/9 → Em7 → Am9）
+      // 角の立つソウ・スクエア波や強いドラムを避け、ベル・パッド・丸いベースで上品に盛り上げる
+      const roots = [['F2', 'F3'], ['G2', 'G3'], ['E2', 'E3'], ['A2', 'A3']];
+      const chords = [
+        ['F4', 'A4', 'C5', 'E5', 'G5'],
+        ['G4', 'B4', 'D5', 'E5', 'A5'],
+        ['E4', 'G4', 'B4', 'D5', 'G5'],
+        ['A4', 'C5', 'E5', 'G5', 'B5']
+      ];
+      const melodies = [
+        ['C5', 0, 'E5', 0, 'G5', 0, 0, 'A5', 0, 0, 'G5', 0, 'E5', 0, 0, 0],
+        ['D5', 0, 'E5', 0, 'G5', 0, 0, 'B5', 0, 0, 'A5', 0, 'G5', 0, 0, 0],
+        ['E5', 0, 'G5', 0, 'B5', 0, 0, 'A5', 0, 0, 'G5', 0, 'E5', 0, 'D5', 0],
+        ['C5', 0, 0, 'E5', 0, 'A5', 0, 0, 'G5', 0, 'E5', 0, 0, 'C5', 0, 0]
+      ];
       const bar = Math.floor(step / 16) % 4;
       const s = step % 16;
       const root = roots[bar][0], rootHi = roots[bar][1];
       const ch = chords[bar];
       const hot = !!this.tension;
-      // ベース
-      const bassPat = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0];
-      if (bassPat[s]) this._mtone(hz(root), t, stepDur * 1.6, 'triangle', 0.17);
-      if (s === 8) this._mtone(hz(root), t, stepDur * 3, 'triangle', 0.14);
-      if (hot && (s === 2 || s === 10 || s === 14)) this._mtone(hz(root), t, stepDur * 1.1, 'square', 0.055, null);
-      // キック・スネア・ハット
-      if (s === 0 || s === 6 || s === 8 || s === 11) {
-        this._mtone(150, t, 0.11, 'sine', 0.22, 44);
+
+      // パッド：やわらかい和音で華やかさを支える
+      if (s === 0) {
+        for (let i = 0; i < 4; i++) {
+          this._mpad(hz(ch[i]), t, stepDur * 15.5, i === 0 ? 'triangle' : 'sine', i === 0 ? 0.028 : 0.021, 0.16);
+        }
       }
-      if (hot && (s === 2 || s === 10 || s === 14)) {
-        this._mtone(140, t, 0.09, 'sine', 0.16, 48);
+
+      // ベース：丸いトライアングルで弾む（攻撃的になりすぎない）
+      if (s === 0 || s === 4 || s === 8 || s === 12) {
+        const long = s === 0 || s === 8;
+        this._mtone(hz(root), t, stepDur * (long ? 4.2 : 2.2), 'triangle', long ? 0.12 : 0.082, null, { lowpass: 720 });
       }
+      if (s === 3 || s === 10 || s === 14) this._mtone(hz(root), t, stepDur * 1.1, 'triangle', 0.048, null, { lowpass: 650 });
+      if (s === 6) this._mtone(hz(rootHi), t, stepDur * 1.1, 'sine', 0.038, null);
+
+      // ドラム：やわらかいキックと軽いスネア・シェイカー
+      if (s === 0 || s === 8) this._mtone(128, t, 0.13, 'sine', s === 0 ? 0.1 : 0.085, 46);
+      if (s === 6 || s === 11) this._mtone(110, t, 0.09, 'sine', 0.042, 48);
       if (s === 4 || s === 12) {
-        this._mnoise(t, 0.11, 0.14, 1600, 'bandpass');
-        this._mtone(190, t, 0.07, 'triangle', 0.07, 120);
+        this._mnoise(t, 0.09, 0.05, 1900, 'bandpass', 1.2);
+        this._mtone(180, t, 0.06, 'triangle', 0.032, 130);
       }
-      if (s === 0) this._mnoise(t, 0.28, 0.07, 5200, 'bandpass');
-      if (s % 2 === 0) this._mnoise(t, 0.035, s % 4 === 2 ? 0.045 : 0.03, 7000, 'highpass');
-      if (hot && s % 2 === 1) this._mnoise(t, 0.024, 0.02, 8200, 'highpass');
-      // アルペジオ
-      const arp = [0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 1, 2, 1, 0, 2];
-      this._mtone(hz(ch[arp[s]]) * 2, t, stepDur * 1.2, 'square', 0.038);
-      if (hot) this._mtone(hz(ch[arp[s]]) * 4, t, stepDur * 0.9, 'triangle', 0.032);
-      // リード（2小節フレーズ）
-      const melodyA = ['E5', 0, 'D5', 'E5', 'A5', 0, 'G5', 'E5', 'D5', 0, 'C5', 'D5', 'E5', 0, 0, 0];
-      const melodyB = ['C5', 0, 'D5', 'E5', 'G5', 0, 'E5', 'D5', 'C5', 0, 'B4', 'C5', 'D5', 0, 0, 0];
-      const melody = (Math.floor(step / 16) % 4 < 2) ? melodyA : melodyB;
+      if (s % 2 === 0) this._mnoise(t, 0.03, s % 4 === 2 ? 0.019 : 0.011, 7200, 'highpass');
+      if (hot && s % 2 === 1) this._mnoise(t, 0.02, 0.007, 8400, 'highpass');
+
+      // きらめくアルペジオ（サイン／トライアングルでやわらかく）
+      const arp = [0, 2, 1, 3, 2, 4, 3, 2, 0, 2, 1, 3, 4, 3, 2, 1];
+      const ax = arp[s];
+      const accent = s % 4 === 0;
+      this._mtone(hz(ch[ax]), t, stepDur * (accent ? 2.2 : 1.4), accent ? 'triangle' : 'sine', accent ? 0.038 : 0.026, null, { lowpass: 4200 });
+      if (hot) {
+        // 終盤は高いベルを重ねて華やかに（重くはしない）
+        this._mtone(hz(ch[(ax + 2) % ch.length]) * 2, t + stepDur * 0.25, stepDur * 1.5, 'sine', 0.017, null, { attack: 0.008 });
+      }
+
+      // リード：やわらかなトライアングル＋オクターブ下の支え＋やさしいエコー
+      const melody = melodies[bar];
       const note = melody[s];
       if (note) {
-        this._mtone(hz(note), t, stepDur * 2.2, 'sawtooth', 0.045, null);
-        if (hot) this._mtone(hz(note) * 0.5, t, stepDur * 2.2, 'triangle', 0.06, null);
+        let len = 1;
+        while (len < 5 && !melody[(s + len) % 16]) len++;
+        const md = stepDur * (len + 0.9);
+        this._mtone(hz(note), t, md, 'triangle', 0.062, null, { lowpass: 3200 });
+        this._mtone(hz(note) * 0.5, t, md, 'triangle', hot ? 0.034 : 0.022, null, { lowpass: 1600 });
+        this._mtone(hz(note) * 2, t + stepDur * 1.5, stepDur * 1.3, 'sine', 0.016, null, { attack: 0.02 });
       }
-      // 終盤は駆け上がるリードを追加
-      if (hot && (s === 0 || s === 4 || s === 8 || s === 12)) {
-        const top = bar === 3 ? 'E6' : (bar === 2 ? 'G5' : (bar === 1 ? 'C6' : 'A5'));
-        this._mtone(hz(top), t, stepDur * 3.2, 'triangle', 0.05, hz(top) * 1.5);
+
+      // 終盤（残り1機など）：明るい持続音とベルで上品に盛り上げる
+      if (hot && (s === 0 || s === 8)) {
+        this._mtone(hz(ch[ch.length - 1]) * 2, t, stepDur * 6, 'sine', 0.02, null, { attack: 0.04 });
+        this._mtone(hz(ch[1]) * 2, t + stepDur * 0.5, stepDur * 4, 'triangle', 0.015, null, { attack: 0.03 });
       }
-      // 4小節ごとにフィルイン
-      if (step % 64 === 62) this._mnoise(t, 0.12, 0.09, 2200, 'bandpass');
-      if (s === 14 && hot) this._mnoise(t, 0.07, 0.07, 2600, 'bandpass');
-      if (s === 15) this._mnoise(t, 0.09, 0.05, 6800, 'highpass');
+      if (hot && s === 12) {
+        // 控えめなフィル（急かさない）
+        this._mnoise(t, 0.07, 0.026, 2600, 'bandpass', 1.0);
+      }
+      // フレーズの締めくくりに小さなきらめき
+      if (step % 32 === 30) {
+        this._mtone(hz(ch[2]) * 2, t, stepDur * 3, 'sine', 0.017, null, { attack: 0.01 });
+        this._mnoise(t, 0.08, 0.02, 3000, 'bandpass', 1.1);
+      }
+      if (s === 15) this._mnoise(t, 0.06, 0.016, 7000, 'highpass');
     }
   };
 
