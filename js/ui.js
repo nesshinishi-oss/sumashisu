@@ -416,17 +416,24 @@
       if (!info) {
         return '<div class="slot-empty"><span class="spinner big"></span><div><b>対戦相手を待っています…</b><small>ルームコードを相手に伝えてください</small></div></div>';
       }
-      const c = SS.CHAR_BY_ID[info.charId] || SS.CHARACTERS[0];
+      const isAuto = info.charId === 'auto';
+      const c = isAuto ? null : (SS.CHAR_BY_ID[info.charId] || SS.CHARACTERS[0]);
       const roleBadge = role === 'host' ? '<span class="ready-badge host">ホスト</span>' : '';
       const readyBadge = info.ready
         ? '<span class="ready-badge ready">準備OK！</span>'
         : '<span class="ready-badge wait">準備中…</span>';
-      return '<div class="slot-inner" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '">' +
-        '<div class="slot-art">' + spriteCanvas(info.charId, { cycle: HERO_CYCLES[info.charId] ? HERO_CYCLES[info.charId].slice(0, 2).join(',') : null, baseY: 0.88, facing: isYou ? 'right' : 'left' }) + '</div>' +
+      const art = isAuto
+        ? '<div class="slot-art auto-art"><span class="auto-mark">?</span><span class="auto-sub">RANDOM</span></div>'
+        : '<div class="slot-art">' + spriteCanvas(info.charId, { cycle: HERO_CYCLES[info.charId] ? HERO_CYCLES[info.charId].slice(0, 2).join(',') : null, baseY: 0.88, facing: isYou ? 'right' : 'left' }) + '</div>';
+      const charTxt = isAuto
+        ? '<b>おまかせ</b><span>対戦開始時にランダムで決定</span>'
+        : '<b>' + esc(c.name) + '</b><span>' + esc(c.title) + '</span>';
+      return '<div class="slot-inner" style="--c:' + (isAuto ? '#b6a6ff' : c.colors.main) + ';--c2:' + (isAuto ? '#ffd166' : c.colors.glow) + '">' +
+        art +
         '<div class="slot-meta">' +
           '<div class="slot-tags"><span class="slot-role">' + (isYou ? 'あなた' : 'あいて') + '</span>' + roleBadge + readyBadge + '</div>' +
           '<div class="slot-name">' + esc(info.name || 'プレイヤー') + '</div>' +
-          '<div class="slot-char"><b>' + esc(c.name) + '</b><span>' + esc(c.title) + '</span></div>' +
+          '<div class="slot-char">' + charTxt + '</div>' +
         '</div></div>';
     }
 
@@ -497,8 +504,12 @@
 
     const grid = document.getElementById('lobby-char-grid');
     if (grid) {
-      grid.innerHTML = SS.CHARACTERS.map(function (c) {
-        const sel = o.you && o.you.charId === c.id;
+      const youAuto = !!(o.you && o.you.charId === 'auto');
+      const autoHtml = '<button class="lobby-char auto-lobby' + (youAuto ? ' selected' : '') + '" data-lobby-auto="1" style="--c:#b6a6ff;--c2:#ffd166" aria-pressed="' + youAuto + '">' +
+        '<span class="lc-art auto-art"><span class="auto-mark">?</span><span class="auto-sub">RANDOM</span></span>' +
+        '<span class="lc-name">おまかせ</span><span class="lc-title">対戦開始時に決定</span></button>';
+      grid.innerHTML = autoHtml + SS.CHARACTERS.map(function (c) {
+        const sel = !youAuto && o.you && o.you.charId === c.id;
         return '<button class="lobby-char' + (sel ? ' selected' : '') + '" data-lobby-char="' + c.id + '" style="--c:' + c.colors.main + ';--c2:' + c.colors.glow + '" aria-pressed="' + sel + '">' +
           '<span class="lc-art">' + spriteCanvas(c.id, { baseY: 0.9, sparkle: false, cycle: 'idle,slash' }) + '</span>' +
           '<span class="lc-name">' + esc(c.name) + '</span><span class="lc-title">' + esc(c.title) + '</span></button>';

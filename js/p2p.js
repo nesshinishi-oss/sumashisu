@@ -43,6 +43,7 @@
 
   function cleanChar(raw) {
     const c = String(raw == null ? '' : raw).trim().toLowerCase();
+    if (c === 'auto') return 'auto';
     if (SS.CHAR_BY_ID && SS.CHAR_BY_ID[c]) return c;
     return DEFAULT_CHAR;
   }

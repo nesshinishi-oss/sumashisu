@@ -132,6 +132,8 @@ class Hub:
 
     def clean_char(self, raw) -> str:
         c = str(raw or "").strip().lower()
+        if c == "auto":
+            return "auto"
         return c if c in VALID_CHARS else DEFAULT_CHAR
 
     async def leave_room(self, client: Client, notify: bool = True):

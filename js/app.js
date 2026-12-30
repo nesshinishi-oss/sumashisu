@@ -30,7 +30,7 @@
     pov: 0,
     paused: false,
     dealt: [0, 0],
-    online: { connected: false, role: null, room: null, you: { name: '', charId: 'akane', ready: false }, peer: null, queued: false, busy: false },
+    online: { connected: false, role: null, room: null, you: { name: '', charId: 'akane', ready: false }, peer: null, queued: false, busy: false, autoLast: null },
     guestInput: null,
     guestPress: { jumpP: false, jP: false, kP: false, lP: false },
     result: null,
@@ -103,12 +103,13 @@
     saveSetting('ss_char_auto', '0');
   }
   function selectAutoChar() {
+    // おまかせは選択時点ではキャラクターを決めず、バトル開始直前にランダムで決める
     state.charAuto = true;
-    const avoid = [state.selectedChar];
-    if (state.cpuChar !== 'auto') avoid.push(state.cpuChar);
-    state.selectedChar = pickRandomChar(avoid);
-    saveSetting('ss_char', state.selectedChar);
     saveSetting('ss_char_auto', '1');
+  }
+  // オンラインのロビー・同期では「おまかせ」を 'auto' として送る
+  function myCharChoice() {
+    return state.charAuto ? 'auto' : state.selectedChar;
   }
   function selectCpuChar(id) {
     if (id !== 'auto' && CHAR_IDS.indexOf(id) < 0) return;
@@ -227,7 +228,8 @@
   function resetOnline() {
     const o = state.online;
     o.role = null; o.room = null; o.peer = null; o.queued = false; o.busy = false;
-    o.you = { name: state.playerName, charId: state.selectedChar, ready: false, items: state.items !== false };
+    o.you = { name: state.playerName, charId: myCharChoice(), ready: false, items: state.items !== false };
+    o.autoLast = null;
     showQueued(false);
   }
 
@@ -295,8 +297,9 @@
       case 'joined': {
         showQueued(false);
         o.role = msg.role; o.room = msg.room; o.peer = msg.peer || null;
-        o.you = msg.you || { name: state.playerName, charId: state.selectedChar, ready: false };
-        if (o.you && o.you.charId) selectChar(o.you.charId);
+        o.you = msg.you || { name: state.playerName, charId: myCharChoice(), ready: false };
+        if (o.you && o.you.charId === 'auto') selectAutoChar();
+        else if (o.you && o.you.charId) selectChar(o.you.charId);
         SS.Audio.sfx(msg.quick ? 'matchFound' : 'select');
         go('online');
         SS.UI.renderOnline(state);
@@ -342,6 +345,11 @@
         if (msg.players) {
           o.you.ready = false;
           if (o.peer) o.peer.ready = false;
+          // ホストが開始直前に決めた自分の「おまかせ」結果を控えておく（次回の回避用）
+          if (o.you && o.you.charId === 'auto' && msg.players[1] && CHAR_IDS.indexOf(msg.players[1].charId) >= 0) {
+            state.selectedChar = msg.players[1].charId;
+            saveSetting('ss_char', state.selectedChar);
+          }
         }
         beginOnlineMatch(msg.players, msg.seed || 0, 1, msg.items);
         break;
@@ -422,27 +430,21 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  function startCpuMatch(cpuCharId, opts) {
-    opts = opts || {};
+  function startCpuMatch(cpuCharId) {
     resetMatchState();
     state.mode = 'cpu'; state.pov = 0;
-    // 自分のキャラが「おまかせ」なら、新しい対戦ごとに選び直す
-    if (opts.fresh && state.charAuto) {
+    // CPUのキャラは、指定があれば固定。おまかせのときだけこのあとランダムに選ぶ
+    const fixedCpu = (cpuCharId && CHAR_IDS.indexOf(cpuCharId) >= 0) ? cpuCharId
+      : ((state.cpuChar !== 'auto' && CHAR_IDS.indexOf(state.cpuChar) >= 0) ? state.cpuChar : null);
+    // 自分のキャラが「おまかせ」なら、バトル開始直前のここでランダムに決める
+    if (state.charAuto) {
       const avoid = [state.selectedChar];
-      if (state.cpuChar !== 'auto') avoid.push(state.cpuChar);
+      if (fixedCpu) avoid.push(fixedCpu);
       state.selectedChar = pickRandomChar(avoid);
       saveSetting('ss_char', state.selectedChar);
     }
     const myChar = state.selectedChar;
-    // CPUのキャラは、指定があれば固定。おまかせのときだけ毎試合ランダムに選ぶ
-    let cpuChar = null;
-    if (cpuCharId && CHAR_IDS.indexOf(cpuCharId) >= 0) {
-      cpuChar = cpuCharId;
-    } else if (state.cpuChar !== 'auto' && CHAR_IDS.indexOf(state.cpuChar) >= 0) {
-      cpuChar = state.cpuChar;
-    } else {
-      cpuChar = pickCpuChar(myChar, state.lastCpuChar);
-    }
+    const cpuChar = fixedCpu ? fixedCpu : pickCpuChar(myChar, state.lastCpuChar);
     state.lastCpuChar = cpuChar;
     const players = [
       { charId: myChar, name: state.playerName || 'あなた', isCPU: false },
@@ -496,9 +498,32 @@
       SS.Audio.sfx('error');
       return;
     }
+    // 「おまかせ」はバトル開始直前のここでランダムに決めて、開始メッセージで両者に配る
+    const autoLast = o.autoLast || (o.autoLast = { you: null, peer: null });
+    const prevPlayers = (state.game && state.game.fighters) ? state.game.fighters : null;
+    const prev = [prevPlayers && prevPlayers[0] ? prevPlayers[0].charId : null,
+      prevPlayers && prevPlayers[1] ? prevPlayers[1].charId : null];
+    let youChar, peerChar;
+    if (o.you.charId === 'auto') {
+      const avoid = [state.selectedChar, autoLast.you, prev[0]];
+      if (o.peer.charId !== 'auto' && CHAR_IDS.indexOf(o.peer.charId) >= 0) avoid.push(o.peer.charId);
+      youChar = pickRandomChar(avoid);
+      autoLast.you = youChar;
+      state.selectedChar = youChar;
+      saveSetting('ss_char', youChar);
+    } else {
+      youChar = CHAR_IDS.indexOf(o.you.charId) >= 0 ? o.you.charId : 'akane';
+    }
+    if (o.peer.charId === 'auto') {
+      const avoid = [youChar, autoLast.peer, prev[1]];
+      peerChar = pickRandomChar(avoid);
+      autoLast.peer = peerChar;
+    } else {
+      peerChar = CHAR_IDS.indexOf(o.peer.charId) >= 0 ? o.peer.charId : 'akane';
+    }
     const players = [
-      { charId: o.you.charId, name: o.you.name || state.playerName, isCPU: false },
-      { charId: o.peer.charId, name: o.peer.name || 'ゲスト', isCPU: false }
+      { charId: youChar, name: o.you.name || state.playerName, isCPU: false },
+      { charId: peerChar, name: o.peer.name || 'ゲスト', isCPU: false }
     ];
     const payload = { type: 'start', seed: randomSeed(), players: players, items: state.items !== false, rematch: state.rematchCount++ };
     if (!state.net.send(payload)) { SS.UI.toast('送信に失敗しました。接続を確認してください。', 'error'); return; }
@@ -742,7 +767,7 @@
       setItems(!state.items);
       SS.Audio.unlock(); SS.Audio.sfx(state.items ? 'select' : 'back');
       if (o.you) { o.you.items = state.items !== false; o.you.ready = false; }
-      if (o.room) state.net.send({ type: 'lobby', ready: false, charId: o.you ? o.you.charId : state.selectedChar, items: state.items !== false });
+      if (o.room) state.net.send({ type: 'lobby', ready: false, charId: o.you ? o.you.charId : myCharChoice(), items: state.items !== false });
       SS.UI.renderOnline(state);
     });
     const roster = $('roster-grid');
@@ -791,13 +816,13 @@
       SS.Audio.sfx('click');
       const name = syncName();
       setOnlineBusy(true);
-      state.net.createRoom({ name: name, charId: state.selectedChar }).catch(onlineActionError);
+      state.net.createRoom({ name: name, charId: myCharChoice() }).catch(onlineActionError);
     });
     on('btn-quick', 'click', function () {
       SS.Audio.sfx('click');
       const name = syncName();
       showQueued(true);
-      state.net.quickMatch({ name: name, charId: state.selectedChar }).catch(onlineActionError);
+      state.net.quickMatch({ name: name, charId: myCharChoice() }).catch(onlineActionError);
     });
     on('btn-join-room', 'click', doJoinRoom);
     on('btn-cancel-quick', 'click', function () {
@@ -820,10 +845,21 @@
     });
     const lcg = $('lobby-char-grid');
     if (lcg) lcg.addEventListener('click', function (e) {
-      const b = e.target.closest ? e.target.closest('[data-lobby-char]') : null;
+      if (!e.target.closest) return;
+      const o = state.online;
+      const autoBtn = e.target.closest('[data-lobby-auto]');
+      if (autoBtn) {
+        if (!o.room || !o.you || o.you.charId === 'auto') return;
+        selectAutoChar();
+        o.you.charId = 'auto'; o.you.ready = false;
+        state.net.send({ type: 'lobby', charId: 'auto', ready: false });
+        SS.Audio.sfx('click');
+        SS.UI.renderOnline(state);
+        return;
+      }
+      const b = e.target.closest('[data-lobby-char]');
       if (!b) return;
       const id = b.getAttribute('data-lobby-char');
-      const o = state.online;
       if (!o.room || !o.you || o.you.charId === id) return;
       selectChar(id);
       o.you.charId = id; o.you.ready = false;
@@ -956,7 +992,7 @@
     SS.Audio.sfx('click');
     const name = syncName();
     setOnlineBusy(true);
-    state.net.joinRoom(code, { name: name, charId: state.selectedChar }).catch(onlineActionError);
+    state.net.joinRoom(code, { name: name, charId: myCharChoice() }).catch(onlineActionError);
   }
 
   function leaveLobby(fromBattle) {
@@ -1013,7 +1049,7 @@
       requestRematchLobby();
     } else {
       SS.Audio.sfx('go');
-      startCpuMatch(null, { fresh: true });
+      startCpuMatch(null);
     }
   }
 
@@ -1303,7 +1339,7 @@
   }
 
   function boot() {
-    if (root.console && console.info) console.info('スマッシュシスターズ build 20261230b');
+    if (root.console && console.info) console.info('スマッシュシスターズ build 20261230c');
     if (!checkDependencies()) return;
     loadSettings();
     SS.Audio.loadMuted();
@@ -1319,7 +1355,7 @@
     state.input.onKey = onGlobalKey;
     state.renderer = new SS.Renderer($('game-canvas'));
     state.net = new SS.Net({ onState: onNetState, onMessage: onMessage, onClose: onNetClose, onRtt: onRtt });
-    state.online.you = { name: state.playerName, charId: state.selectedChar, ready: false, items: state.items !== false };
+    state.online.you = { name: state.playerName, charId: myCharChoice(), ready: false, items: state.items !== false };
 
     if (root.matchMedia && root.matchMedia('(pointer: coarse)').matches) doc.body.classList.add('touch-device');
     if ('ontouchstart' in root && root.navigator && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) doc.body.classList.add('touch-device');
