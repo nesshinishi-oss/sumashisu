@@ -7,7 +7,7 @@
   <meta name="description" content="スマッシュシスターズ — オリジナル・プラットフォーム対戦。CPUレベル1〜9とオンライン1on1。">
   <title>スマッシュシスターズ｜オリジナル・プラットフォーム対戦</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261222x">
+  <link rel="stylesheet" href="css/style.css?v=20261222y">
 </head>
 <body>
   <div id="ss-error" role="alert" hidden></div>
@@ -59,28 +59,49 @@
       <section id="screen-home" class="screen active">
         <div class="home-wrap">
           <div class="hero">
+            <div class="hero-bg" aria-hidden="true">
+              <span class="hero-beam beam-a"></span>
+              <span class="hero-beam beam-b"></span>
+              <span class="hero-grid"></span>
+              <span class="hero-watermark">SMASH</span>
+              <i class="hero-corner tl"></i><i class="hero-corner tr"></i>
+              <i class="hero-corner bl"></i><i class="hero-corner br"></i>
+            </div>
             <div class="hero-copy">
-              <div class="hero-kicker">ORIGINAL FIGHTERS PLATFORM BATTLE</div>
-              <h1 class="hero-title"><span>スマッシュ</span><span>シスターズ</span></h1>
-              <p class="hero-lead">40人の個性あふれるファイターが、終点でぶつかり合う。<br>オリジナルキャラクターだけの 1on1 プラットフォーム対戦。</p>
+              <div class="hero-kicker"><span>ORIGINAL FIGHTERS</span><b aria-hidden="true">✦</b><span>PLATFORM BATTLE</span></div>
+              <div class="hero-title-wrap">
+                <span class="hero-submark" aria-hidden="true"><i></i>SMASH SISTERS<i></i></span>
+                <h1 class="hero-title"><span>スマッシュ</span><span>シスターズ</span></h1>
+              </div>
+              <p class="hero-lead">40人の個性あふれるファイターが、終点でぶつかり合う。<br>オリジナルキャラクターだけの <strong>1on1</strong> <span class="hero-lead-tail">プラットフォーム対戦。</span></p>
               <div class="rule-chips">
                 <span>1on1</span><span>終点のみ</span><span>3ストック</span><span id="rule-chip-items">ドロップアイテム</span>
               </div>
+              <div class="hero-stats" aria-hidden="true">
+                <div class="hero-stat"><b>40</b><small>FIGHTERS</small></div>
+                <div class="hero-stat"><b>1<em>on</em>1</b><small>BATTLE</small></div>
+                <div class="hero-stat"><b>FIN</b><small>STAGE 終点</small></div>
+              </div>
             </div>
             <div class="hero-stage" aria-hidden="true">
+              <div class="hero-halo"></div>
               <div class="hero-ring"></div>
+              <div class="hero-ring second"></div>
+              <div class="hero-floor"></div>
               <div class="hero-fighter left"><canvas class="js-sprite" data-char="mint" data-cycle="idle" data-facing="right" data-basey="0.88"></canvas></div>
               <div class="hero-fighter center"><canvas class="js-sprite" data-char="akane" data-cycle="slash" data-facing="right" data-basey="0.88"></canvas></div>
               <div class="hero-fighter right"><canvas class="js-sprite" data-char="sora" data-cycle="cast" data-facing="left" data-basey="0.88"></canvas></div>
-              <div class="hero-badge"><b>40</b><small>FIGHTERS</small></div>
+              <div class="hero-badge"><span>ROSTER</span><b>40</b><small>FIGHTERS</small></div>
             </div>
           </div>
 
           <div class="mode-grid">
             <article class="card mode-card" id="card-cpu">
+              <span class="mode-no" aria-hidden="true">01</span>
               <div class="mode-head">
                 <span class="mode-badge cpu">CPU対戦</span>
                 <h2>ひとりで特訓</h2>
+                <span class="mode-en" aria-hidden="true">SOLO PLAY</span>
               </div>
               <p class="mode-desc">レベル1〜9のCPUと1v1。レベルが上がるほど反応が速くなり、攻めも復帰も正確になる。<br>練習モードなら相手は動かず、ストック無限で技を試せる。</p>
               <div class="level-label">CPUレベル <strong id="home-level-label">5</strong><span id="home-level-word">ふつう</span></div>
@@ -97,9 +118,11 @@
             </article>
 
             <article class="card mode-card" id="card-online">
+              <span class="mode-no" aria-hidden="true">02</span>
               <div class="mode-head">
                 <span class="mode-badge online">オンライン対戦</span>
                 <h2>だれかと1v1</h2>
+                <span class="mode-en" aria-hidden="true">ONLINE DUEL</span>
               </div>
               <p class="mode-desc">同じWi-Fiにつないだ端末同士で、ルームコードかクイックマッチで対戦しよう。</p>
               <label class="field"><span>プレイヤー名</span>
@@ -319,27 +342,27 @@
     <div id="toasts" aria-live="polite"></div>
   </div>
 
-  <script src="js/characters.js?v=20261222x"></script>
-  <script src="js/characters2.js?v=20261222x"></script>
-  <script src="js/characters3.js?v=20261222x"></script>
-  <script src="js/game.js?v=20261222x"></script>
-  <script src="js/ai.js?v=20261222x"></script>
-  <script src="js/input.js?v=20261222x"></script>
-  <script src="js/audio.js?v=20261222x"></script>
-  <script src="js/sprites.js?v=20261222x"></script>
-  <script src="js/sprites2.js?v=20261222x"></script>
-  <script src="js/sprites3.js?v=20261222x"></script>
-  <script src="js/sprites4.js?v=20261222x"></script>
-  <script src="js/sprites5.js?v=20261222x"></script>
-  <script src="js/sprites6.js?v=20261222x"></script>
-  <script src="js/sprites7.js?v=20261222x"></script>
-  <script src="js/sprites8.js?v=20261222x"></script>
-  <script src="js/sprites9.js?v=20261222x"></script>
-  <script src="js/render.js?v=20261222x"></script>
-  <script src="js/vendor/peerjs.min.js?v=20261222x"></script>
-  <script src="js/net.js?v=20261222x"></script>
-  <script src="js/p2p.js?v=20261222x"></script>
-  <script src="js/ui.js?v=20261222x"></script>
-  <script src="js/app.js?v=20261222x"></script>
+  <script src="js/characters.js?v=20261222y"></script>
+  <script src="js/characters2.js?v=20261222y"></script>
+  <script src="js/characters3.js?v=20261222y"></script>
+  <script src="js/game.js?v=20261222y"></script>
+  <script src="js/ai.js?v=20261222y"></script>
+  <script src="js/input.js?v=20261222y"></script>
+  <script src="js/audio.js?v=20261222y"></script>
+  <script src="js/sprites.js?v=20261222y"></script>
+  <script src="js/sprites2.js?v=20261222y"></script>
+  <script src="js/sprites3.js?v=20261222y"></script>
+  <script src="js/sprites4.js?v=20261222y"></script>
+  <script src="js/sprites5.js?v=20261222y"></script>
+  <script src="js/sprites6.js?v=20261222y"></script>
+  <script src="js/sprites7.js?v=20261222y"></script>
+  <script src="js/sprites8.js?v=20261222y"></script>
+  <script src="js/sprites9.js?v=20261222y"></script>
+  <script src="js/render.js?v=20261222y"></script>
+  <script src="js/vendor/peerjs.min.js?v=20261222y"></script>
+  <script src="js/net.js?v=20261222y"></script>
+  <script src="js/p2p.js?v=20261222y"></script>
+  <script src="js/ui.js?v=20261222y"></script>
+  <script src="js/app.js?v=20261222y"></script>
 </body>
 </html>
